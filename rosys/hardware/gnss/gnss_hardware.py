@@ -16,17 +16,21 @@ class GnssHardware(Gnss):
     NMEA_TYPES: ClassVar[set[str]] = {'GPGGA', 'GPGST', 'PSSN,HRP'}
     NMEA_PATTERN = re.compile(r'\$(?P<type>[A-Z,]+),(?P<timestamp>\d{6}(?:\.\d+)?)[^*]*\*[0-9A-Fa-f]{2}')
 
-    def __init__(self, *, antenna_pose: Pose | None, reconnect_interval: float = 3.0, max_measurement_age: float = 0.05) -> None:
+    def __init__(self, *, antenna_pose: Pose | None, reconnect_interval: float = 3.0, max_measurement_age: float = 0.05,
+                          link_timeout: float = 2.0) -> None:
         """
         :param antenna_pose: the pose of the main antenna in the robot's coordinate frame (yaw: direction to the auxiliary antenna)
         :param reconnect_interval: the interval to wait before reconnecting to the device
         :param max_measurement_age: the maximum age of measurements to be accepted in seconds
+        :param link_timeout: force a reconnect if an open connection delivers no bytes at all for this long
         """
         super().__init__()
         self.antenna_pose = antenna_pose or Pose(x=0.0, y=0.0, yaw=0.0)
         self._reconnect_interval = reconnect_interval
         self._max_measurement_age = max_measurement_age
+        self._link_timeout = link_timeout
         self.serial_connection: serial.Serial | None = None
+        self._last_data_time: float | None = None
         rosys.on_startup(self._run)
 
     @property
@@ -54,7 +58,12 @@ class GnssHardware(Gnss):
                 self.serial_connection.close()
                 continue
             if not result:
+                if self._last_data_time is not None and rosys.time() - self._last_data_time > self._link_timeout:
+                    self.log.error('No data from GNSS device for %.1fs, reconnecting',
+                                   rosys.time() - self._last_data_time)
+                    self.serial_connection.close()
                 continue
+            self._last_data_time = rosys.time()
             *lines, buffer = (buffer + result).split('\n')
             sentences: dict[str, str] | None = None
             for line in lines:
@@ -101,6 +110,7 @@ class GnssHardware(Gnss):
         await rosys.sleep(0.1)
         assert self.serial_connection is not None
         self.serial_connection.reset_input_buffer()
+        self._last_data_time = rosys.time()
         return True
 
     def _parse_measurement(self, gga_msg: str, gst_msg: str, pssn_msg: str) -> GnssMeasurement:
