@@ -13,7 +13,6 @@ from dataclasses import dataclass
 from typing import Any, ClassVar, Literal
 
 import numpy as np
-import psutil
 from nicegui import Client, Event, app, background_tasks, ui
 
 from . import core, helpers, run
@@ -362,15 +361,21 @@ async def startup() -> None:
     for handler in list(startup_handlers):  # NOTE: a handler may stop a repeater, removing its pending start
         _run_handler(handler)
     startup_handlers.clear()  # NOTE: release the handlers so they don't keep their objects alive forever
+    if not is_test:
+        _freeze_startup_heap()
+
+
+def _freeze_startup_heap() -> None:
+    gc.collect()
+    gc.freeze()  # NOTE: the startup heap lives as long as the process, so collections can skip it
+    gc.enable()  # NOTE: young collections stay short without the startup heap
+    on_repeat(_garbage_collection, config.garbage_collection_interval)
 
 
 async def _garbage_collection() -> None:
-    if psutil.virtual_memory().available < config.garbage_collection_mbyte_limit * 1_000_000:
-        log.warning('less than %s mb of memory remaining -> start garbage collection',
-                    config.garbage_collection_mbyte_limit)
-        gc.collect()
-        await sleep(1)  # NOTE ensure all warnings appear before sending "finished" message
-        log.warning('finished garbage collection')
+    start = pytime.perf_counter()
+    gc.collect()  # NOTE: also collect cycles that reached the oldest generation
+    log.debug('garbage collection took %.1f ms', (pytime.perf_counter() - start) * 1000)
 
 
 async def shutdown() -> None:
@@ -414,15 +419,9 @@ def reset_after_test() -> None:
     frame_registry.clear()
 
     Persistable.instances.clear()
-    register_base_startup_handlers()
 
 
-def register_base_startup_handlers() -> None:
-    on_repeat(_garbage_collection, 60)
-
-
-gc.disable()  # NOTE disable automatic garbage collection to optimize performance
-register_base_startup_handlers()
+gc.disable()  # NOTE: no collections while the system is built; startup() freezes the result and enables them
 
 app.on_startup(startup)
 app.on_shutdown(shutdown)
