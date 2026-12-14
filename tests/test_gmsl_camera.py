@@ -86,6 +86,9 @@ def test_build_command_widens_crops_the_converter_cannot_handle() -> None:
     command = build_argus_command(0, width=1920, height=1200, rotation=ImageRotation.LEFT,
                                   crop=Rectangle(x=0, y=1100, width=1920, height=100))
     assert 'nvvidconv left=0 top=1080 right=1920 bottom=1200 !' in command, 'expected at most 16:1 when rotating'
+    command = build_argus_command(0, width=1920, height=1200, rotation=ImageRotation.LEFT,
+                                  crop=Rectangle(x=0, y=0, width=16, height=1200))
+    assert 'nvvidconv left=0 top=0 right=76 bottom=1200 !' in command, 'expected at most 16:1 when rotating'
 
 
 @pytest.mark.parametrize('parameter', ['sensor_id', 'exposure', 'gain', 'fps', 'width', 'height'])
