@@ -450,3 +450,15 @@ async def test_device_keeps_a_noisy_pipeline_from_blocking_on_stderr(rosys_integ
                                     message='expected the session to end with the end of the stderr in its warning')
         finally:
             await device.shutdown()
+
+
+async def test_device_reads_a_whole_frame_without_pausing_the_pipe(rosys_integration):
+    """With the default 64 KiB limit, the reader pauses and resumes the pipe about a hundred times per frame."""
+    spawn = AsyncMock(return_value=FakeGstreamerProcess())
+    with patch('asyncio.create_subprocess_exec', spawn):
+        device = GmslDevice(0, on_new_image_data=lambda array, timestamp: None, width=1920, height=1200)
+        try:
+            await wait_in_real_time(lambda: spawn.call_count == 1, message='expected a session to start')
+        finally:
+            await device.shutdown()
+    assert spawn.call_args.kwargs['limit'] >= 1920 * 1200 * 3

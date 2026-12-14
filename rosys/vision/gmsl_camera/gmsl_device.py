@@ -208,6 +208,7 @@ class GmslDevice(CaptureDevice):
                 *shlex.split(command),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
+                limit=self.width * self.height * 3,  # holds a whole RGB frame, so reading one never pauses the pipe
             )
         except OSError as e:
             self.log.error('[%s] could not start gstreamer pipeline: %s', self._name, e)
