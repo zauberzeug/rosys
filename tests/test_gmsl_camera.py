@@ -61,6 +61,12 @@ def test_build_command_without_transform_leaves_the_converter_alone() -> None:
     assert 'framerate=30/1 ! nvvidconv ! video/x-raw,format=BGRx !' in command
 
 
+def test_build_command_drops_frames_before_the_color_conversion() -> None:
+    elements = [element.split()[0] for element in build_argus_command(0).split(' ! ')]
+    assert elements.count('queue') == 1
+    assert elements.index('queue') < elements.index('videoconvert')
+
+
 def test_build_command_crops_on_aligned_coordinates_before_rotating() -> None:
     command = build_argus_command(0, rotation=ImageRotation.RIGHT,
                                   crop=Rectangle(x=101, y=51, width=1000, height=600))

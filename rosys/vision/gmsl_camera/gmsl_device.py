@@ -41,6 +41,9 @@ def build_argus_command(sensor_id: int, *,
     otherwise stays automatic and compensates for the pinned exposure and analog gain.
 
     Crop and rotation run in the hardware converter, so transformed frames cost no CPU time.
+
+    A reader slower than the camera gets the latest frame;
+    the frames it misses are dropped ahead of the color conversion, which runs on the CPU.
     """
     sensor_id, fps, width, height = int(sensor_id), int(fps), int(width), int(height)
     exposure, gain = float(exposure), float(gain)
@@ -57,8 +60,8 @@ def build_argus_command(sensor_id: int, *,
         f'video/x-raw(memory:NVMM),width={width},height={height},framerate={fps}/1 ! '
         f'{_crop_stage(crop, width, height, rotation)}'
         f'nvvidconv{flip} ! video/x-raw,format=BGRx ! '
-        'videoconvert ! video/x-raw,format=RGB ! '
-        'queue max-size-buffers=1 leaky=downstream ! gdppay ! fdsink sync=false'
+        'queue max-size-buffers=1 leaky=downstream ! '
+        'videoconvert ! video/x-raw,format=RGB ! gdppay ! fdsink sync=false'
     )
 
 
