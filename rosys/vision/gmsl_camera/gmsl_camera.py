@@ -114,7 +114,7 @@ class GmslCamera(ConfigurableCamera, TransformableCamera, CalibratableCamera):
                 crop=self.crop,
                 reconnect_interval=self.reconnect_interval,
             )
-            self.log.info('connecting camera %s (sensor-id %s)', self.id, self.sensor_id)
+            self.log.info('connecting camera %s (sensor_id %s)', self.id, self.sensor_id)
 
     async def disconnect(self) -> None:
         async with self._device_connection():
