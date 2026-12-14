@@ -251,7 +251,8 @@ class GmslDevice(CaptureDevice):
                                  self._name, process.returncode, error_message)
         finally:
             if process.returncode is None:
+                # it stays registered, so that a shutdown waits for its exit: Argus serves a sensor to one session only
                 self.log.debug('[%s] terminating leftover gstreamer process', self._name)
                 process.terminate()
-            if self._capture_process is process:  # a concurrent session owns its own process
+            elif self._capture_process is process:  # a concurrent session owns its own process
                 self._capture_process = None

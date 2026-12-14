@@ -212,3 +212,40 @@ async def test_rotation_and_crop_reach_the_device_and_restart_the_pipeline(rosys
             assert restart.call_count == 2, 'expected an unchanged crop not to restart the pipeline'
         finally:
             await camera.disconnect()
+
+
+class SlowlyExitingProcess:
+    """Stand-in for a gstreamer process that outlives its SIGTERM for a moment."""
+
+    def __init__(self) -> None:
+        self.stdout = asyncio.StreamReader()
+        self.stderr = asyncio.StreamReader()
+        self.returncode: int | None = None
+        self._exited = asyncio.Event()
+
+    def terminate(self) -> None:
+        if self.returncode is not None:
+            raise ProcessLookupError
+        asyncio.get_running_loop().call_later(0.1, self._exit)
+
+    def _exit(self) -> None:
+        self.returncode = -15
+        self.stdout.feed_eof()
+        self.stderr.feed_eof()
+        self._exited.set()
+
+    async def wait(self) -> int | None:
+        await self._exited.wait()
+        return self.returncode
+
+
+async def test_shutdown_returns_only_after_the_pipeline_process_exited(rosys_integration):
+    process = SlowlyExitingProcess()
+    with patch('asyncio.create_subprocess_exec', AsyncMock(return_value=process)) as spawn:
+        device = GmslDevice(0, on_new_image_data=lambda image, timestamp: None)
+        try:
+            await asyncio.sleep(0.05)
+            spawn.assert_called_once()
+        finally:
+            await device.shutdown()
+        assert process.returncode is not None, 'expected the sensor to be free for the next pipeline'
