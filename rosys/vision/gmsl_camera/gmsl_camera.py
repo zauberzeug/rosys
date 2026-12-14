@@ -131,6 +131,15 @@ class GmslCamera(ConfigurableCamera, TransformableCamera, CalibratableCamera):
     def _handle_new_image_data(self, image_array: ImageArray, timestamp: float) -> None:
         self._add_image(Image.from_array(image_array, camera_id=self.id, time=timestamp))
 
+    def _write_values_to_cache(self, new_values: dict[str, Any]) -> None:
+        super()._write_values_to_cache(new_values)
+        if self.device is None:
+            return
+        # the pipeline is built from the parameters, so they also apply while it does not stream
+        for name, value in new_values.items():
+            if name in self._parameters and value is not None:
+                self._parameters[name].setter(value)
+
     def _set_device_value(self, name: str, value: Any) -> None:
         assert self.device is not None
         if getattr(self.device, name) == value:

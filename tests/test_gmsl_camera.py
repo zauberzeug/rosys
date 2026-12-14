@@ -170,6 +170,53 @@ async def test_parameters_set_before_the_first_frame_reach_the_device(rosys_inte
             await camera.disconnect()
 
 
+async def test_parameters_set_while_the_pipeline_does_not_stream_restart_it(rosys_integration):
+    async def never_streaming(self: GmslDevice) -> None:
+        await rosys.sleep(60.0)
+
+    camera = GmslCamera(sensor_id=0, connect_after_init=False, fps=200)
+    with gstreamer_available(), \
+            patch.object(GmslDevice, '_run_session', never_streaming), \
+            patch.object(GmslDevice, 'restart_gstreamer', new_callable=AsyncMock) as restart:
+        await camera.connect()
+        try:
+            assert camera.device is not None
+            assert not camera.is_connected
+            await camera.set_parameters({'fps': 30})
+            await forward(1.0)
+            assert camera.device.fps == 30, 'expected a value that keeps the pipeline from streaming to be correctable'
+            assert camera.parameters['fps'] == 30
+            restart.assert_called_once()
+        finally:
+            await camera.disconnect()
+
+
+async def test_parameters_changed_during_a_restart_do_not_cause_another_restart(rosys_integration):
+    sessions: list[tuple[int, float]] = []
+
+    async def slowly_ending_session(self: GmslDevice) -> None:
+        sessions.append((self.fps, self.gain))
+        try:
+            await asyncio.sleep(60.0)
+        except asyncio.CancelledError:
+            await asyncio.sleep(0.3)  # the pipeline takes a moment to stop
+            raise
+
+    camera = GmslCamera(sensor_id=0, connect_after_init=False)
+    with gstreamer_available(), patch.object(GmslDevice, '_run_session', slowly_ending_session):
+        await camera.connect()
+        try:
+            await asyncio.sleep(0.05)
+            assert sessions == [(30, 1.0)]
+            await camera.set_parameters({'fps': 7})
+            await asyncio.sleep(0.1)  # the restart waits for the old session to end
+            await camera.set_parameters({'gain': 2.0})
+            await asyncio.sleep(0.6)
+            assert sessions == [(30, 1.0), (7, 2.0)], 'expected the restart to pick up both changes'
+        finally:
+            await camera.disconnect()
+
+
 async def _connected_session(self: GmslDevice) -> None:
     """Stand-in for a pipeline that delivers frames right away but spawns nothing."""
     await self._enter_streaming()  # pylint: disable=protected-access
