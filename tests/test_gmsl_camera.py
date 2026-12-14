@@ -408,3 +408,20 @@ async def test_device_reports_a_missing_gst_launch_without_a_traceback(rosys_int
             await device.shutdown()
     assert [record for record in caplog.records if 'could not start gstreamer pipeline' in record.getMessage()]
     assert not [record for record in caplog.records if record.exc_info], 'expected no traceback'
+
+
+async def test_device_keeps_a_noisy_pipeline_from_blocking_on_stderr(rosys_integration,
+                                                                     caplog: pytest.LogCaptureFixture):
+    """The pipe buffer holds 64 KiB, so a pipeline that logs more than that hangs unless its stderr is drained."""
+    real_spawn = asyncio.create_subprocess_exec
+
+    async def noisy_pipeline(*_args, **kwargs):
+        return await real_spawn('sh', '-c', 'yes noise | head -c 300000 >&2; echo boom >&2; exit 1', **kwargs)
+
+    with patch('asyncio.create_subprocess_exec', noisy_pipeline):
+        device = GmslDevice(0, on_new_image_data=lambda array, timestamp: None)
+        try:
+            await wait_in_real_time(lambda: 'boom' in caplog.text, step=0.05,
+                                    message='expected the session to end with the end of the stderr in its warning')
+        finally:
+            await device.shutdown()
