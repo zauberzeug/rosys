@@ -153,6 +153,15 @@ async def test_gmsl_camera_capture(rosys_integration):
         await camera.disconnect()
 
 
+async def test_connect_without_gst_launch_leaves_no_device(rosys_integration, caplog: pytest.LogCaptureFixture):
+    camera = GmslCamera(sensor_id=0, connect_after_init=False)
+    with patch('shutil.which', return_value=None):
+        await camera.connect()
+    assert camera.device is None
+    assert not camera.is_connected
+    assert 'gst-launch-1.0 is not available' in caplog.text
+
+
 async def test_parameters_set_before_the_first_frame_reach_the_device(rosys_integration):
     first_frame = asyncio.Event()
 
