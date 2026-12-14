@@ -518,3 +518,17 @@ async def test_device_terminates_the_pipeline_when_the_frame_callback_raises(ros
             assert failing.returncode is not None, 'expected the failed session to release the sensor'
         finally:
             await device.shutdown()
+
+
+async def test_a_pending_restart_does_not_revive_a_device_that_is_shut_down(rosys_integration):
+    spawn = AsyncMock(return_value=FakeGstreamerProcess())
+    with patch('asyncio.create_subprocess_exec', spawn):
+        device = GmslDevice(0, on_new_image_data=lambda array, timestamp: None)
+        await wait_in_real_time(lambda: spawn.call_count == 1, message='expected a session to start')
+        device.fps = 7
+        device.request_restart()
+        await device.shutdown()
+        await forward(1.0)
+        await asyncio.sleep(0.1)
+    assert not device.is_active
+    assert spawn.call_count == 1, 'expected no new session after the shutdown'
