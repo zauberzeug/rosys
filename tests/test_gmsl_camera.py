@@ -271,6 +271,27 @@ async def test_rotation_and_crop_reach_the_device_and_restart_the_pipeline(rosys
             await camera.disconnect()
 
 
+async def test_several_changes_at_once_restart_the_pipeline_only_once(rosys_integration):
+    camera = GmslCamera(sensor_id=0, connect_after_init=False)
+    with gstreamer_available(), \
+            patch.object(GmslDevice, '_run_session', _connected_session), \
+            patch.object(GmslDevice, 'restart_gstreamer', new_callable=AsyncMock) as restart:
+        await camera.connect()
+        try:
+            await forward(until=lambda: camera.is_connected)
+
+            await camera.set_parameters({'exposure': 0.1, 'gain': 2.0, 'fps': 7})
+            await forward(1.0)
+            restart.assert_called_once()
+
+            camera.rotate_clockwise()
+            camera.crop = Rectangle(x=0, y=0, width=640, height=480)
+            await forward(1.0)
+            assert restart.call_count == 2
+        finally:
+            await camera.disconnect()
+
+
 class SlowlyExitingProcess:
     """Stand-in for a gstreamer process that outlives its SIGTERM for a moment."""
 
