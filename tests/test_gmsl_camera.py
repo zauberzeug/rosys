@@ -99,6 +99,17 @@ def test_build_command_rejects_values_that_would_add_pipeline_elements(parameter
         build_argus_command(**arguments, auto_exposure=False, auto_gain=False)  # type: ignore[arg-type]
 
 
+def test_build_command_warns_about_an_exposure_longer_than_the_frame_period(caplog: pytest.LogCaptureFixture) -> None:
+    with patch.object(GmslDevice, '_start_capture_task'):
+        device = GmslDevice(0, on_new_image_data=lambda array, timestamp: None,
+                            auto_exposure=False, exposure=0.25, fps=4)
+    device.build_command()
+    assert 'exceeds the frame period' not in caplog.text
+    device.fps = 30
+    device.build_command()
+    assert 'exceeds the frame period' in caplog.text
+
+
 def test_parse_caps_dimensions() -> None:
     caps = 'video/x-raw, format=(string)RGB, width=(int)1920, height=(int)1200, framerate=(fraction)30/1'
     assert parse_caps_dimensions(caps) == (1920, 1200)
