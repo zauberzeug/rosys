@@ -553,10 +553,7 @@ class Calibration:
         if self.intrinsics.model == CameraModel.PINHOLE:
             new_K, _ = cv2.getOptimalNewCameraMatrix(K, D, (w, h), 1, (w, h), centerPrincipalPoint=True)
         elif self.intrinsics.model == CameraModel.FISHEYE:
-            new_K = cv2.fisheye.estimateNewCameraMatrixForUndistortRectify(K, D, (w, h), np.eye(3),
-                                                                           balance=0.5 if crop else 1.0,
-                                                                           new_size=(w, h),
-                                                                           fov_scale=1)
+            new_K = _estimate_fisheye_camera_matrix(K, D, w, h, crop=crop)
         elif self.intrinsics.model == CameraModel.OMNIDIRECTIONAL:
             if crop:
                 log.warning('Cropping is not yet supported for omnidirectional cameras')
@@ -643,3 +640,54 @@ class Calibration:
             return ImageSize(width=roi[2], height=roi[3])
         else:
             return self.intrinsics.size
+
+
+_FISHEYE_MAX_HALF_FOV_RAD = float(np.radians(70.0))
+
+
+def _max_invertible_fisheye_theta(D: np.ndarray, max_theta: float = _FISHEYE_MAX_HALF_FOV_RAD) -> float:
+    """Largest ray angle <= max_theta where OpenCV's fisheye polynomial remains strictly increasing."""
+    k1, k2, k3, k4 = (list(D.ravel()) + [0.0, 0.0, 0.0, 0.0])[:4]
+    thetas = np.linspace(0.0, max_theta, 1000)
+    deriv = 1.0 + 3.0 * k1 * thetas**2 + 5.0 * k2 * thetas**4 + 7.0 * k3 * thetas**6 + 9.0 * k4 * thetas**8
+    non_monotonic = np.where(deriv <= 1e-3)[0]
+    return float(thetas[non_monotonic[0] - 1]) if len(non_monotonic) > 0 and non_monotonic[0] > 0 else max_theta
+
+
+def _estimate_fisheye_camera_matrix(K: np.ndarray, D: np.ndarray, w: int, h: int, *, crop: bool) -> np.ndarray:
+    balance = 0.5 if crop else 1.0
+    max_theta = _max_invertible_fisheye_theta(D)
+    k1, k2, k3, k4 = (list(D.ravel()) + [0.0, 0.0, 0.0, 0.0])[:4]
+    max_theta_d = max_theta * (1.0 + k1 * max_theta**2 + k2 * max_theta**4 + k3 * max_theta**6 + k4 * max_theta**8)
+    max_tan = float(np.tan(max_theta))
+
+    # OpenCV's estimateNewCameraMatrixForUndistortRectify undistorts the four edge midpoints and
+    # silently collapses focal length near zero if any midpoint falls outside the invertible range.
+    midpoints = np.array([[[w / 2, 0.0]], [[w, h / 2]], [[w / 2, h]], [[0.0, h / 2]]], dtype=np.float64)
+    fx, fy, cx, cy = float(K[0, 0]), float(K[1, 1]), float(K[0, 2]), float(K[1, 2])
+    dx = (midpoints[:, 0, 0] - cx) / fx
+    dy = (midpoints[:, 0, 1] - cy) / fy
+    r_d = np.hypot(dx, dy)
+    if np.all(r_d <= max_theta_d):
+        return cv2.fisheye.estimateNewCameraMatrixForUndistortRectify(K, D, (w, h), np.eye(3),
+                                                                     balance=balance,
+                                                                     new_size=(w, h),
+                                                                     fov_scale=1)
+
+    undist = cv2.fisheye.undistortPoints(midpoints, K, D).reshape(-1, 2)
+    for i in range(4):
+        if r_d[i] > max_theta_d or not np.all(np.isfinite(undist[i])) or np.hypot(undist[i, 0], undist[i, 1]) > max_tan:
+            norm = float(np.hypot(dx[i], dy[i])) or 1.0
+            undist[i] = [dx[i] / norm * max_tan, dy[i] / norm * max_tan]
+
+    aspect = fy / fx
+    x_outer = max(abs(float(undist[1, 0])), abs(float(undist[3, 0])), 1e-6)
+    x_inner = max(min(abs(float(undist[1, 0])), abs(float(undist[3, 0]))), 1e-6)
+    y_outer = max(abs(float(undist[0, 1])), abs(float(undist[2, 1])), 1e-6)
+    y_inner = max(min(abs(float(undist[0, 1])), abs(float(undist[2, 1]))), 1e-6)
+    f_full = min((w / 2) / x_outer, (h / 2) / (y_outer * aspect))
+    f_crop = max((w / 2) / x_inner, (h / 2) / (y_inner * aspect))
+    f_new = f_crop * (1.0 - balance) + f_full * balance
+    return np.array([[f_new, 0.0, w / 2],
+                     [0.0, f_new * aspect, h / 2],
+                     [0.0, 0.0, 1.0]], dtype=np.float64)
