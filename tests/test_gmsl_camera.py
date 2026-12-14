@@ -67,6 +67,13 @@ def test_build_command_drops_frames_before_the_color_conversion() -> None:
     assert elements.index('queue') < elements.index('videoconvert')
 
 
+def test_build_command_keeps_only_the_latest_frame_for_a_slow_reader() -> None:
+    elements = build_argus_command(0).split(' ! ')
+    videoconvert = next(index for index, element in enumerate(elements) if element.split()[0] == 'videoconvert')
+    assert elements[videoconvert - 1] == 'queue max-size-buffers=1 leaky=downstream', \
+        'expected the frames a slow reader misses to be dropped ahead of the color conversion'
+
+
 def test_build_command_crops_on_aligned_coordinates_before_rotating() -> None:
     command = build_argus_command(0, rotation=ImageRotation.RIGHT,
                                   crop=Rectangle(x=101, y=51, width=1000, height=600))
