@@ -19,6 +19,9 @@ class GmslCamera(ConfigurableCamera, TransformableCamera, CalibratableCamera):
     The hardware is located by its Argus ``sensor_id`` (the GMSL port on the board), while ``id``
     is the stable identity used for persistence and image tagging, so a camera can move between
     ports without losing its persisted state. ``id`` defaults to ``gmsl-<sensor_id>``.
+
+    ``exposure`` is in seconds and only used if ``auto_exposure`` is off; ``gain`` is the analog multiplier
+    and only used if ``auto_gain`` is off. ``width``, ``height`` and ``fps`` must be a mode the sensor offers.
     """
 
     def __init__(self,
