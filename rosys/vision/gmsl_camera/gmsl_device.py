@@ -87,7 +87,7 @@ def _aligned_span(start: float, end: float, limit: int) -> tuple[int, int] | Non
     """Widen ``[start, end)`` to what nvvidconv crops exactly within ``[0, limit)``, or ``None`` if it lies outside.
 
     nvvidconv only crops exactly on even coordinates and fails on sides shorter than 16 pixels,
-    and GStreamer pads RGB rows whose width is not divisible by 4, which the frame reader would reject.
+    and GStreamer pads RGB rows whose width is not divisible by 4, which breaks the ``width * height * 3`` buffer size.
     """
     first = max(0, int(start) // 2 * 2)
     last = min(limit, int(end))
@@ -256,5 +256,5 @@ class GmslDevice(CaptureDevice):
                 # it stays registered, so that a shutdown waits for its exit: Argus serves a sensor to one session only
                 self.log.debug('[%s] terminating leftover gstreamer process', self._name)
                 process.terminate()
-            elif self._capture_process is process:  # a concurrent session owns its own process
+            elif self._capture_process is process:  # a restarted session may already have registered its own process
                 self._capture_process = None
