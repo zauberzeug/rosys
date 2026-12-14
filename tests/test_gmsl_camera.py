@@ -61,17 +61,10 @@ def test_build_command_without_transform_leaves_the_converter_alone() -> None:
     assert 'framerate=30/1 ! nvvidconv ! video/x-raw,format=BGRx !' in command
 
 
-def test_build_command_drops_frames_before_the_color_conversion() -> None:
-    elements = [element.split()[0] for element in build_argus_command(0).split(' ! ')]
-    assert elements.count('queue') == 1
-    assert elements.index('queue') < elements.index('videoconvert')
-
-
-def test_build_command_keeps_only_the_latest_frame_for_a_slow_reader() -> None:
-    elements = build_argus_command(0).split(' ! ')
-    videoconvert = next(index for index, element in enumerate(elements) if element.split()[0] == 'videoconvert')
-    assert elements[videoconvert - 1] == 'queue max-size-buffers=1 leaky=downstream', \
-        'expected the frames a slow reader misses to be dropped ahead of the color conversion'
+def test_build_command_drops_the_frames_a_slow_reader_misses_before_the_color_conversion() -> None:
+    command = build_argus_command(0)
+    assert ' ! queue max-size-buffers=1 leaky=downstream ! videoconvert ! ' in command
+    assert command.count('queue') == 1, 'expected no second queue that would hold older frames'
 
 
 def test_build_command_crops_on_aligned_coordinates_before_rotating() -> None:
@@ -205,6 +198,11 @@ async def test_connect_without_gst_launch_leaves_no_device(rosys_integration, ca
     assert 'gst-launch-1.0 is not available' in caplog.text
 
 
+async def _never_streaming(self: GmslDevice) -> None:
+    """Stand-in for a pipeline that runs but delivers no frame."""
+    await rosys.sleep(60.0)
+
+
 async def test_parameters_set_before_the_first_frame_reach_the_device(rosys_integration):
     first_frame = asyncio.Event()
 
@@ -228,15 +226,12 @@ async def test_parameters_set_before_the_first_frame_reach_the_device(rosys_inte
 
 
 async def test_a_none_parameter_while_disconnected_keeps_the_cached_value(rosys_integration):
-    async def never_streaming(self: GmslDevice) -> None:
-        await rosys.sleep(60.0)
-
     camera = GmslCamera(sensor_id=0, connect_after_init=False, auto_exposure=False, exposure=0.25)
     await camera.set_parameters({'exposure': None, 'fps': 7})
     assert camera.parameters['exposure'] == 0.25, 'expected None to mean unchanged'
     assert camera.to_dict()['exposure'] == 0.25
     assert camera.parameters['fps'] == 7
-    with gstreamer_available(), patch.object(GmslDevice, '_run_session', never_streaming):
+    with gstreamer_available(), patch.object(GmslDevice, '_run_session', _never_streaming):
         await camera.connect()
         try:
             assert camera.device is not None
@@ -247,12 +242,9 @@ async def test_a_none_parameter_while_disconnected_keeps_the_cached_value(rosys_
 
 
 async def test_parameters_set_while_the_pipeline_does_not_stream_restart_it(rosys_integration):
-    async def never_streaming(self: GmslDevice) -> None:
-        await rosys.sleep(60.0)
-
     camera = GmslCamera(sensor_id=0, connect_after_init=False, fps=200)
     with gstreamer_available(), \
-            patch.object(GmslDevice, '_run_session', never_streaming), \
+            patch.object(GmslDevice, '_run_session', _never_streaming), \
             patch.object(GmslDevice, 'restart_gstreamer', new_callable=AsyncMock) as restart:
         await camera.connect()
         try:
