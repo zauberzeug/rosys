@@ -499,3 +499,22 @@ async def test_device_reads_a_whole_frame_without_pausing_the_pipe(rosys_integra
         finally:
             await device.shutdown()
     assert spawn.call_args.kwargs['limit'] >= 1920 * 1200 * 3
+
+
+async def test_device_terminates_the_pipeline_when_the_frame_callback_raises(rosys_integration):
+    """Argus serves a sensor to one session only, so the next session needs the old pipeline gone."""
+    failing = FakeGstreamerProcess()
+    failing.stdout.feed_data(gdp_packet(GDPPayloadType.CAPS, b'video/x-raw, width=(int)2, height=(int)2'))
+    failing.stdout.feed_data(gdp_packet(GDPPayloadType.BUFFER, bytes(2 * 2 * 3)))
+    spawn = AsyncMock(side_effect=[failing, FakeGstreamerProcess()])
+
+    def fail(array, timestamp) -> None:
+        raise RuntimeError('callback failed')
+
+    with patch('asyncio.create_subprocess_exec', spawn):
+        device = GmslDevice(0, on_new_image_data=fail, reconnect_interval=0.2)
+        try:
+            await forward_until(lambda: spawn.call_count == 2, message='expected a new session after the failure')
+            assert failing.returncode is not None, 'expected the failed session to release the sensor'
+        finally:
+            await device.shutdown()
