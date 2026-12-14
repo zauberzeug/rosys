@@ -247,14 +247,17 @@ async def test_reapplying_parameters_on_connect_does_not_restart_the_pipeline(ro
 
 
 async def test_rotation_and_crop_reach_the_device_and_restart_the_pipeline(rosys_integration):
-    camera = GmslCamera(sensor_id=0, connect_after_init=False, rotation=ImageRotation.RIGHT)
+    camera = GmslCamera(sensor_id=0, connect_after_init=False, rotation=ImageRotation.RIGHT,
+                        crop=Rectangle(x=10, y=20, width=300, height=200))
     with gstreamer_available(), \
             patch.object(GmslDevice, '_run_session', _connected_session), \
             patch.object(GmslDevice, 'restart_gstreamer', new_callable=AsyncMock) as restart:
         await camera.connect()
         try:
-            await forward(until=lambda: camera.is_connected)
             assert camera.device is not None
+            assert camera.device.crop == Rectangle(x=10, y=20, width=300, height=200), \
+                'expected the crop set before connecting'
+            await forward(until=lambda: camera.is_connected)
             assert camera.device.rotation == ImageRotation.RIGHT, 'expected the rotation set before connecting'
 
             camera.rotate_clockwise()
