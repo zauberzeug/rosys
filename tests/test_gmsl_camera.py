@@ -86,6 +86,14 @@ def test_build_command_widens_crops_the_converter_cannot_handle() -> None:
     assert 'nvvidconv left=0 top=1080 right=1920 bottom=1200 !' in command, 'expected at most 16:1 when rotating'
 
 
+@pytest.mark.parametrize('parameter', ['sensor_id', 'exposure', 'gain', 'fps', 'width', 'height'])
+def test_build_command_rejects_values_that_would_add_pipeline_elements(parameter: str) -> None:
+    value = '1 1" ! fakesink  videotestsrc num-buffers=1 ! filesink location=/tmp/x  nvarguscamerasrc gainrange="1'
+    arguments = {'sensor_id': 0} | {parameter: value}
+    with pytest.raises(ValueError):
+        build_argus_command(**arguments, auto_exposure=False, auto_gain=False)  # type: ignore[arg-type]
+
+
 def test_parse_caps_dimensions() -> None:
     caps = 'video/x-raw, format=(string)RGB, width=(int)1920, height=(int)1200, framerate=(fraction)30/1'
     assert parse_caps_dimensions(caps) == (1920, 1200)

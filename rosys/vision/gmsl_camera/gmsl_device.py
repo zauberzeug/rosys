@@ -42,6 +42,8 @@ def build_argus_command(sensor_id: int, *,
 
     Crop and rotation run in the hardware converter, so transformed frames cost no CPU time.
     """
+    sensor_id, fps, width, height = int(sensor_id), int(fps), int(width), int(height)
+    exposure, gain = float(exposure), float(gain)
     source_args = [f'sensor-id={sensor_id}']
     if not auto_exposure:
         exposure_ns = int(exposure * 1e9)
