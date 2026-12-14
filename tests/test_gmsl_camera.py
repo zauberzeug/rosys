@@ -5,6 +5,7 @@ import shutil
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from test_camera_reconnect import FakeGstreamerProcess, forward_until, gdp_packet, wait_in_real_time
 
 import rosys
 from rosys.geometry import Rectangle
@@ -12,7 +13,6 @@ from rosys.testing import forward
 from rosys.vision import GmslCamera, GmslCameraProvider, ImageRotation
 from rosys.vision.gmsl_camera.gmsl_device import GmslDevice, build_argus_command
 from rosys.vision.gstreamer import GDPPayloadType, parse_caps_dimensions, read_tail
-from test_camera_reconnect import FakeGstreamerProcess, forward_until, gdp_packet, wait_in_real_time
 
 
 def gstreamer_available():
