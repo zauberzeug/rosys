@@ -128,6 +128,11 @@ def test_parse_caps_dimensions() -> None:
     assert parse_caps_dimensions(caps) == (1920, 1200)
 
 
+def test_parse_caps_dimensions_rejects_caps_without_a_size() -> None:
+    with pytest.raises(ValueError):
+        parse_caps_dimensions('video/x-raw, format=(string)RGB')
+
+
 async def test_read_tail_keeps_the_last_bytes_until_eof() -> None:
     stream = asyncio.StreamReader()
     stream.feed_data(b'x' * 10_000 + b'ERROR: no camera')
