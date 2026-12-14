@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import os
 import shutil
 from unittest.mock import AsyncMock, patch
@@ -10,7 +11,8 @@ from rosys.geometry import Rectangle
 from rosys.testing import forward
 from rosys.vision import GmslCamera, GmslCameraProvider, ImageRotation
 from rosys.vision.gmsl_camera.gmsl_device import GmslDevice, build_argus_command
-from rosys.vision.gstreamer import parse_caps_dimensions, read_tail
+from rosys.vision.gstreamer import GDPPayloadType, parse_caps_dimensions, read_tail
+from test_camera_reconnect import FakeGstreamerProcess, forward_until, gdp_packet, wait_in_real_time
 
 
 def gstreamer_available():
@@ -304,3 +306,69 @@ async def test_shutdown_returns_only_after_the_pipeline_process_exited(rosys_int
         finally:
             await device.shutdown()
         assert process.returncode is not None, 'expected the sensor to be free for the next pipeline'
+
+
+async def test_device_is_connected_once_the_first_frame_arrives(rosys_integration, caplog: pytest.LogCaptureFixture):
+    process = FakeGstreamerProcess()
+    frames: list = []
+    connect_calls = 0
+
+    def count_connect() -> None:
+        nonlocal connect_calls
+        connect_calls += 1
+
+    with patch('asyncio.create_subprocess_exec', AsyncMock(return_value=process)):
+        device = GmslDevice(0, on_new_image_data=lambda array, timestamp: frames.append(array),
+                            on_connect=count_connect)
+        try:
+            await asyncio.sleep(0.05)
+            assert device.is_active
+            assert not device.is_connected, 'expected no connection while gstreamer has not delivered a frame'
+            assert connect_calls == 0, 'expected on_connect to wait for the first frame'
+
+            process.stdout.feed_data(gdp_packet(GDPPayloadType.CAPS, b'video/x-raw, width=(int)2, height=(int)2'))
+            process.stdout.feed_data(gdp_packet(GDPPayloadType.BUFFER, bytes(2 * 2 * 3 + 2)))
+            await wait_in_real_time(lambda: 'unexpected buffer size' in caplog.text,
+                                    message='expected the mis-sized buffer to be reported')
+            assert not frames, 'expected a mis-sized buffer to be skipped'
+            assert not device.is_connected
+
+            process.stdout.feed_data(gdp_packet(GDPPayloadType.BUFFER, bytes(2 * 2 * 3)))
+            await wait_in_real_time(lambda: len(frames) == 1, message='expected the frame to reach the callback')
+            assert frames[0].shape == (2, 2, 3)
+            assert device.is_connected
+            assert connect_calls == 1
+        finally:
+            await device.shutdown()
+        assert not device.is_connected
+
+
+async def test_device_starts_a_new_session_when_the_pipeline_exits(rosys_integration,
+                                                                   caplog: pytest.LogCaptureFixture):
+    crashed = FakeGstreamerProcess()
+    crashed.returncode = 1
+    crashed.stderr.feed_data(b'no camera on this port')
+    crashed.stdout.feed_eof()
+    crashed.stderr.feed_eof()
+    spawn = AsyncMock(side_effect=[crashed, FakeGstreamerProcess()])
+    with patch('asyncio.create_subprocess_exec', spawn):
+        device = GmslDevice(0, on_new_image_data=lambda array, timestamp: None, reconnect_interval=0.2)
+        try:
+            await forward_until(lambda: spawn.call_count == 2, message='expected a new session after the exit')
+        finally:
+            await device.shutdown()
+    assert [record for record in caplog.records
+            if 'exited with code 1' in record.getMessage() and 'no camera on this port' in record.getMessage()]
+
+
+async def test_device_reports_a_missing_gst_launch_without_a_traceback(rosys_integration,
+                                                                       caplog: pytest.LogCaptureFixture):
+    spawn = AsyncMock(side_effect=FileNotFoundError('gst-launch-1.0'))
+    with caplog.at_level(logging.INFO), patch('asyncio.create_subprocess_exec', spawn):
+        device = GmslDevice(0, on_new_image_data=lambda array, timestamp: None, reconnect_interval=0.2)
+        try:
+            await forward_until(lambda: spawn.call_count >= 2, message='expected the device to keep trying')
+        finally:
+            await device.shutdown()
+    assert [record for record in caplog.records if 'could not start gstreamer pipeline' in record.getMessage()]
+    assert not [record for record in caplog.records if record.exc_info], 'expected no traceback'
