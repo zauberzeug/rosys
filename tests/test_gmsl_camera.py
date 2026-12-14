@@ -215,6 +215,25 @@ async def test_parameters_set_before_the_first_frame_reach_the_device(rosys_inte
             await camera.disconnect()
 
 
+async def test_a_none_parameter_while_disconnected_keeps_the_cached_value(rosys_integration):
+    async def never_streaming(self: GmslDevice) -> None:
+        await rosys.sleep(60.0)
+
+    camera = GmslCamera(sensor_id=0, connect_after_init=False, auto_exposure=False, exposure=0.25)
+    await camera.set_parameters({'exposure': None, 'fps': 7})
+    assert camera.parameters['exposure'] == 0.25, 'expected None to mean unchanged'
+    assert camera.to_dict()['exposure'] == 0.25
+    assert camera.parameters['fps'] == 7
+    with gstreamer_available(), patch.object(GmslDevice, '_run_session', never_streaming):
+        await camera.connect()
+        try:
+            assert camera.device is not None
+            assert camera.device.exposure == 0.25
+            camera.device.build_command()  # a None would make the pipeline fail in every session
+        finally:
+            await camera.disconnect()
+
+
 async def test_parameters_set_while_the_pipeline_does_not_stream_restart_it(rosys_integration):
     async def never_streaming(self: GmslDevice) -> None:
         await rosys.sleep(60.0)
