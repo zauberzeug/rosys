@@ -106,9 +106,8 @@ def _widened(first: int, last: int, limit: int, min_length: int) -> tuple[int, i
 class GmslDevice(CaptureDevice):
     """Captures frames from a GMSL2/FPD-Link camera attached to an NVIDIA Jetson.
 
-    The Argus stack (`nvarguscamerasrc`) is used instead of the raw Video4Linux path so the
-    hardware ISP processes the frames while exposure and gain can still be pinned, e.g. for
-    long-exposure capture. Its properties are fixed at pipeline construction time, so a
+    Uses `nvarguscamerasrc` so the hardware ISP processes frames while exposure and gain can still be pinned,
+    e.g. for long-exposure capture. Its properties are fixed at pipeline construction time, so a
     parameter change rebuilds the pipeline.
     """
 
