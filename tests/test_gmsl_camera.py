@@ -160,16 +160,19 @@ async def test_gmsl_camera_capture(rosys_integration):
     """Hardware test: requires a Jetson with a connected GMSL camera and a working Argus stack.
 
     Set ``GMSL_TEST_SENSOR_ID`` to the Argus sensor_id of a connected camera (default 0).
+    Without it the test is skipped if the camera delivers no frames; with it, that fails the test.
     """
     if not GmslCameraProvider.is_operable():
         pytest.skip('gst-launch-1.0 is not installed. This test requires a Jetson with the Argus GStreamer stack.')
+    sensor_id_is_explicit = 'GMSL_TEST_SENSOR_ID' in os.environ
     sensor_id = int(os.environ.get('GMSL_TEST_SENSOR_ID', '0'))
     camera = GmslCamera(id='gmsl-test', sensor_id=sensor_id, connect_after_init=False)
     await camera.connect()
     await asyncio.sleep(3.0)
     try:
-        if not camera.images:
+        if not camera.images and not sensor_id_is_explicit:
             pytest.skip(f'No frames from sensor_id {sensor_id}; requires a physical GMSL camera on a Jetson.')
+        assert camera.images, f'expected frames from sensor_id {sensor_id}'
         assert camera.images[-1].size.width > 0
     finally:
         await camera.disconnect()
