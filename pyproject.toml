@@ -77,7 +77,7 @@ dev = [
     "mypy[faster-cache]>=1.15.0,<2.0.0",
     "pylint>=4.0.9,<5",  # https://github.com/zauberzeug/rosys/security/dependabot/226
     "pre-commit>=4.0.1,<5",
-    "filelock>=4.2.1,<5",  # https://github.com/zauberzeug/rosys/security/dependabot/225
+    "filelock>=4.3.0,<5",  # https://github.com/zauberzeug/rosys/security/dependabot/257
     "poetry-dynamic-versioning>=1.8.0,<2",
 ]
 types = [
