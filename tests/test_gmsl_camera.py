@@ -161,6 +161,17 @@ def test_provider_restores_its_cameras() -> None:
     assert camera.parameters['exposure'] == 0.25
 
 
+def test_adding_a_restored_camera_keeps_its_saved_settings() -> None:
+    saved = GmslCamera(sensor_id=0, auto_exposure=False, exposure=0.25, connect_after_init=False)
+    provider = GmslCameraProvider()
+    provider.restore_from_dict({'cameras': {saved.id: saved.to_dict()}})
+
+    camera = provider.add_camera(GmslCamera(sensor_id=0))
+
+    assert camera is provider.cameras['gmsl-0']
+    assert camera.parameters['exposure'] == 0.25
+
+
 def test_provider_not_operable_without_gstreamer() -> None:
     if shutil.which('gst-launch-1.0') is not None:
         pytest.skip('gst-launch-1.0 is installed; cannot test the non-operable case')

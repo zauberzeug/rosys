@@ -75,3 +75,4 @@ GMSL2/FPD-Link cameras (e.g. a global-shutter camera on a Jetson GMSL carrier bo
 Each camera is identified by its Argus `sensor_id` (the GMSL port on the board), and exposure and gain can either run on the ISP's auto algorithms or be pinned to fixed values for long-exposure capture.
 This requires a Jetson with the accelerated GStreamer stack (`gst-launch-1.0` with `nvarguscamerasrc`) and the vendor's GMSL driver installed.
 GMSL cameras cannot be discovered; register each one with `GmslCameraProvider.add_camera()`.
+If the persistent provider has already restored a camera with the same id, `add_camera()` keeps the restored camera with its saved settings and returns it; pass `replace=True` to use the new one instead.

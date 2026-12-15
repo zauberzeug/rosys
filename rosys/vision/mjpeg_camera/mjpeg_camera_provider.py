@@ -37,7 +37,7 @@ class MjpegCameraProvider(CameraProvider[MjpegCamera]):
     def restore_from_dict(self, data: dict[str, dict]) -> None:
         for camera_data in data.get('cameras', {}).values():
             self.log.debug('restoring camera: %s', camera_data)
-            self.add_camera(MjpegCamera.from_dict(camera_data))
+            self.add_camera(MjpegCamera.from_dict(camera_data), replace=True)
 
     async def scan_for_cameras(self) -> list[tuple[str, str]]:
         self.log.debug('scanning for cameras...')

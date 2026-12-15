@@ -30,7 +30,7 @@ class UsbCameraProvider(CameraProvider[UsbCamera]):
 
     def restore_from_dict(self, data: dict[str, dict]) -> None:
         for camera_data in data.get('cameras', {}).values():
-            self.add_camera(UsbCamera.from_dict(camera_data))
+            self.add_camera(UsbCamera.from_dict(camera_data), replace=True)
 
     @staticmethod
     async def scan_for_cameras() -> set[str]:
