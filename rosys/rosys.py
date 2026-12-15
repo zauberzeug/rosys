@@ -18,7 +18,7 @@ from nicegui import Client, Event, app, background_tasks, ui
 from . import core, helpers, run
 from .config import Config
 from .geometry.frame3d_registry import frame_registry
-from .helpers import invoke, is_stopping
+from .helpers import call_on_loop, invoke, is_stopping
 from .persistence import Persistable
 
 warnings.filterwarnings('once', category=DeprecationWarning, module='rosys')
@@ -288,6 +288,9 @@ class Repeater:
             log.debug('"%s" stops repeating because its object was garbage-collected', _handler_name(self.handler))
 
     def stop(self) -> None:
+        call_on_loop(self._stop)  # NOTE: the garbage collector may call this from a finalizer in any thread
+
+    def _stop(self) -> None:
         if self.start in startup_handlers:
             startup_handlers.remove(self.start)  # queued but not yet started: cancel the pending start
         if not self._task:
@@ -342,7 +345,7 @@ def on_shutdown(handler: Callable) -> None:
         else:
             shutdown_handlers.append(weak_handler)
             # NOTE: "handler" still references the object, so the finalizer cannot fire before the append above
-            weakref.finalize(handler.__self__, _forget_shutdown_handler, weak_handler)
+            weakref.finalize(handler.__self__, call_on_loop, _forget_shutdown_handler, weak_handler)
             return
     shutdown_handlers.append(handler)
 

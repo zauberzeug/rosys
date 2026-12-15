@@ -91,6 +91,12 @@ del cameras['front']         # dropped, so the repetition ends without leaking
 > If you, e.g., set the `rosys.config.simulation_speed` programmatically via `app.on_startup()` instead of `rosys.on_startup`,
 > the change is overwritten by RoSys' `persistence.restore()`.
 
+> [!NOTE]
+> At the end of startup, RoSys moves everything built so far into the garbage collector's permanent generation (`gc.freeze()`), so later collections do not walk it again.
+> Then it enables automatic collection and runs a full collection every `rosys.config.garbage_collection_interval` seconds.
+> Synchronous startup handlers finish before the freeze, but async ones are only started, so what they build is not frozen.
+> An app that loads a lot in an async startup handler should call `gc.collect()` and `gc.freeze()` again once it is done.
+
 ### Events
 
 Modules can provide events to allow connecting otherwise separated modules of the system.

@@ -1,3 +1,4 @@
+import asyncio
 import functools
 import inspect
 import logging
@@ -10,7 +11,7 @@ from contextlib import contextmanager
 from typing import Any
 
 import numpy as np
-from nicegui import app
+from nicegui import app, core
 
 from .lazy_worker import LazyWorker
 from .multi_queue_lazy_worker import MultiQueueLazyWorker
@@ -21,6 +22,7 @@ __all__ = [
     'MultiQueueLazyWorker',
     'PackagePathFilter',
     'angle',
+    'call_on_loop',
     'eliminate_2pi',
     'eliminate_pi',
     'from_dict',
@@ -112,6 +114,19 @@ def from_dict(data_class_type, data):
         raise NotImplementedError(f'Unknown generic type: {data_class_type}')
     # It's a regular type
     return data_class_type(data)
+
+
+def call_on_loop(callback: Callable, *args: Any) -> None:
+    """Call the callback now on the event loop's thread, otherwise schedule it there (e.g. from a finalizer)."""
+    loop = core.loop
+    try:
+        on_loop = asyncio.get_running_loop() is loop
+    except RuntimeError:
+        on_loop = False
+    if on_loop or loop is None or not loop.is_running():
+        callback(*args)
+    else:
+        loop.call_soon_threadsafe(callback, *args)
 
 
 def is_stopping() -> bool:
