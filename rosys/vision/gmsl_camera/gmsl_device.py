@@ -163,7 +163,7 @@ class GmslDevice(CaptureDevice):
 
         self._capture_process: Process | None = None
         self._restart_task: asyncio.Task | None = None
-        self._logged_crop: tuple | None = None
+        self._logged_crop: tuple[Rectangle | None, int, int, ImageRotation] | None = None
 
         self._start_capture_task()
 
@@ -185,12 +185,12 @@ class GmslDevice(CaptureDevice):
 
     def _log_crop_deviation(self) -> None:
         """Log a crop the hardware converter widens or ignores."""
-        if self.crop is None:
-            return
         logged = (self.crop, self.width, self.height, self.rotation)
         if logged == self._logged_crop:
             return  # every reconnect builds the command again
         self._logged_crop = logged
+        if self.crop is None:
+            return
         region = _crop_region(self.crop, self.width, self.height, self.rotation)
         if region is None:
             self.log.warning('crop %s is empty or lies outside the %dx%d frame and is ignored',

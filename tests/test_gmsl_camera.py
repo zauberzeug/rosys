@@ -122,6 +122,18 @@ def test_build_command_logs_a_crop_once_per_crop(caplog: pytest.LogCaptureFixtur
     assert caplog.text.count('is widened') == 2
 
 
+def test_build_command_logs_a_crop_again_after_it_was_turned_off(caplog: pytest.LogCaptureFixture) -> None:
+    crop = Rectangle(x=0, y=0, width=16, height=1200)
+    device = _device_building_the_command(rotation=ImageRotation.LEFT, crop=crop)
+    with caplog.at_level(logging.INFO):
+        device.build_command()
+        device.crop = None
+        device.build_command()
+        device.crop = crop
+        device.build_command()
+    assert caplog.text.count('is widened') == 2
+
+
 @pytest.mark.parametrize('crop', [
     Rectangle(x=5000, y=5000, width=100, height=100),
     Rectangle(x=100, y=100, width=0, height=100),  # inside the frame, but without area
