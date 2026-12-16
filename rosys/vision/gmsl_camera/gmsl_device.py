@@ -184,7 +184,7 @@ class GmslDevice(CaptureDevice):
                                    crop=self.crop)
 
     def _log_crop_deviation(self) -> None:
-        """Say so when the converter does not crop exactly what was requested (the cameras of other kinds do)."""
+        """Log a crop the hardware converter widens or ignores."""
         if self.crop is None:
             return
         logged = (self.crop, self.width, self.height, self.rotation)
