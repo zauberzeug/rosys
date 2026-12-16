@@ -40,7 +40,8 @@ def build_argus_command(sensor_id: int, *,
     Pinning the gain also pins the ISP's digital gain: it is a third brightness lever that
     otherwise stays automatic and compensates for the pinned exposure and analog gain.
 
-    Crop and rotation run in the hardware converter, so transformed frames cost no CPU time.
+    Crop and rotation cost no CPU time because they run in the hardware converter;
+    a crop also reduces the CPU color conversion and the reading of the frames.
 
     A reader slower than the camera gets the latest frame;
     the frames it misses are dropped ahead of the color conversion, which runs on the CPU.
