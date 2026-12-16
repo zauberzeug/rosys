@@ -138,6 +138,7 @@ def test_build_command_logs_a_crop_that_is_empty_or_outside_the_frame_and_ignore
     None,
     Rectangle(x=100, y=50, width=1000, height=600),
     Rectangle(x=100.7, y=50.2, width=999.9, height=600.4),  # whole pixels are no deviation
+    Rectangle(x=100, y=-10, width=1000, height=610),  # starts above the frame, ends on row 600
     Rectangle(x=-10, y=1100, width=3000, height=500),  # the part inside the frame is what other cameras crop, too
 ])
 def test_build_command_does_not_log_a_crop_it_applies_as_requested(crop: Rectangle | None,
