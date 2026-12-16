@@ -67,7 +67,7 @@ def build_argus_command(sensor_id: int, *,
 
 
 def _crop_region(crop: Rectangle | None, width: int, height: int,
-                rotation: ImageRotation) -> tuple[int, int, int, int] | None:
+                 rotation: ImageRotation) -> tuple[int, int, int, int] | None:
     """Return the region ``(left, top, right, bottom)`` the converter crops for the requested crop.
 
     The crop is widened to what the converter can do exactly. ``None`` means no crop is applied:

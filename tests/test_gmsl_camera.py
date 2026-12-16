@@ -158,9 +158,7 @@ def test_build_command_rejects_values_that_would_add_pipeline_elements(parameter
 
 
 def test_build_command_warns_about_an_exposure_longer_than_the_frame_period(caplog: pytest.LogCaptureFixture) -> None:
-    with patch.object(GmslDevice, '_start_capture_task'):
-        device = GmslDevice(0, on_new_image_data=lambda array, timestamp: None,
-                            auto_exposure=False, exposure=0.25, fps=4)
+    device = _device_building_the_command(auto_exposure=False, exposure=0.25, fps=4)
     device.build_command()
     assert 'exceeds the frame period' not in caplog.text
     device.fps = 30
