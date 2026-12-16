@@ -8,6 +8,7 @@ import pytest
 from test_camera_reconnect import FakeGstreamerProcess, forward_until, gdp_packet, wait_in_real_time
 
 import rosys
+from rosys import rosys as rosys_core
 from rosys.geometry import Rectangle
 from rosys.testing import forward
 from rosys.vision import GmslCamera, GmslCameraProvider, ImageRotation
@@ -159,6 +160,30 @@ def test_provider_restores_its_cameras() -> None:
     assert camera.sensor_id == 2
     assert camera.parameters['auto_exposure'] is False
     assert camera.parameters['exposure'] == 0.25
+
+
+def test_add_camera_if_missing_keeps_a_restored_camera_with_its_saved_settings() -> None:
+    saved = GmslCamera(sensor_id=0, auto_exposure=False, exposure=0.25, connect_after_init=False)
+    provider = GmslCameraProvider()
+    provider.restore_from_dict({'cameras': {saved.id: saved.to_dict()}})
+    restored = provider.cameras['gmsl-0']
+    startup_handlers = list(rosys_core.startup_handlers)
+
+    camera = provider.add_camera_if_missing(sensor_id=0, exposure=0.5)
+
+    assert camera is restored
+    assert camera.parameters['exposure'] == 0.25
+    assert rosys_core.startup_handlers == startup_handlers
+
+
+def test_add_camera_if_missing_adds_a_new_camera() -> None:
+    provider = GmslCameraProvider()
+
+    camera = provider.add_camera_if_missing(sensor_id=1, id='front', exposure=0.5, connect_after_init=False)
+
+    assert provider.cameras == {'front': camera}
+    assert camera.sensor_id == 1
+    assert camera.parameters['exposure'] == 0.5
 
 
 def test_provider_not_operable_without_gstreamer() -> None:
