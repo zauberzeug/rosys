@@ -79,7 +79,7 @@ GMSL cameras cannot be discovered; register each one with `GmslCameraProvider.ad
 A persistent `GmslCameraProvider` restores its cameras before the application adds its own.
 `add_camera()` with an id the provider already holds replaces only the provider's entry: the restored camera is not disconnected, and both cameras try to open the same sensor.
 The application must therefore not add a camera whose id was restored.
-`GmslCameraProvider.add_camera_if_missing()` does this for you: it creates and adds a camera only if the provider does not hold one with that id yet, and otherwise returns the restored camera with its saved settings.
+`GmslCameraProvider.add_camera_if_missing()` avoids the clash: it adds a camera only if the provider does not hold its id yet, and otherwise returns the restored camera with its saved settings.
 
 ```python
 provider = GmslCameraProvider().persistent()
