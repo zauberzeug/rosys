@@ -13,13 +13,12 @@ from dataclasses import dataclass
 from typing import Any, ClassVar, Literal
 
 import numpy as np
-import psutil
 from nicegui import Client, Event, app, background_tasks, ui
 
 from . import core, helpers, run
 from .config import Config
 from .geometry.frame3d_registry import frame_registry
-from .helpers import invoke, is_stopping
+from .helpers import call_on_loop, invoke, is_stopping
 from .persistence import Persistable
 
 warnings.filterwarnings('once', category=DeprecationWarning, module='rosys')
@@ -289,6 +288,9 @@ class Repeater:
             log.debug('"%s" stops repeating because its object was garbage-collected', _handler_name(self.handler))
 
     def stop(self) -> None:
+        call_on_loop(self._stop)  # NOTE: the garbage collector may call this from a finalizer in any thread
+
+    def _stop(self) -> None:
         if self.start in startup_handlers:
             startup_handlers.remove(self.start)  # queued but not yet started: cancel the pending start
         if not self._task:
@@ -343,7 +345,7 @@ def on_shutdown(handler: Callable) -> None:
         else:
             shutdown_handlers.append(weak_handler)
             # NOTE: "handler" still references the object, so the finalizer cannot fire before the append above
-            weakref.finalize(handler.__self__, _forget_shutdown_handler, weak_handler)
+            weakref.finalize(handler.__self__, call_on_loop, _forget_shutdown_handler, weak_handler)
             return
     shutdown_handlers.append(handler)
 
@@ -362,15 +364,21 @@ async def startup() -> None:
     for handler in list(startup_handlers):  # NOTE: a handler may stop a repeater, removing its pending start
         _run_handler(handler)
     startup_handlers.clear()  # NOTE: release the handlers so they don't keep their objects alive forever
+    if not is_test:
+        _freeze_startup_heap()
+
+
+def _freeze_startup_heap() -> None:
+    gc.collect()
+    gc.freeze()  # NOTE: the startup heap lives as long as the process, so collections can skip it
+    gc.enable()  # NOTE: young collections stay short without the startup heap
+    on_repeat(_garbage_collection, config.garbage_collection_interval)
 
 
 async def _garbage_collection() -> None:
-    if psutil.virtual_memory().available < config.garbage_collection_mbyte_limit * 1_000_000:
-        log.warning('less than %s mb of memory remaining -> start garbage collection',
-                    config.garbage_collection_mbyte_limit)
-        gc.collect()
-        await sleep(1)  # NOTE ensure all warnings appear before sending "finished" message
-        log.warning('finished garbage collection')
+    start = pytime.perf_counter()
+    gc.collect()  # NOTE: also collect cycles that reached the oldest generation
+    log.debug('garbage collection took %.1f ms', (pytime.perf_counter() - start) * 1000)
 
 
 async def shutdown() -> None:
@@ -414,15 +422,9 @@ def reset_after_test() -> None:
     frame_registry.clear()
 
     Persistable.instances.clear()
-    register_base_startup_handlers()
 
 
-def register_base_startup_handlers() -> None:
-    on_repeat(_garbage_collection, 60)
-
-
-gc.disable()  # NOTE disable automatic garbage collection to optimize performance
-register_base_startup_handlers()
+gc.disable()  # NOTE: no collections while the system is built; startup() freezes the result and enables them
 
 app.on_startup(startup)
 app.on_shutdown(shutdown)
