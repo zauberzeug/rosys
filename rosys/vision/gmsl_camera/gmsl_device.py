@@ -71,7 +71,7 @@ def crop_region(crop: Rectangle | None, width: int, height: int,
     """Return the region ``(left, top, right, bottom)`` the converter crops for the requested crop.
 
     The crop is widened to what the converter can do exactly. ``None`` means no crop is applied:
-    there is none requested or it lies outside the frame.
+    there is none requested, or it is empty or lies outside the frame.
     """
     if crop is None:
         return None
@@ -193,7 +193,8 @@ class GmslDevice(CaptureDevice):
         self._logged_crop = logged
         region = crop_region(self.crop, self.width, self.height, self.rotation)
         if region is None:
-            self.log.warning('crop %s lies outside the %dx%d frame and is ignored', self.crop, self.width, self.height)
+            self.log.warning('crop %s is empty or lies outside the %dx%d frame and is ignored',
+                             self.crop, self.width, self.height)
             return
         # the requested crop within the frame, truncated to whole pixels like the converter does
         requested = (max(0, int(self.crop.x)), max(0, int(self.crop.y)),

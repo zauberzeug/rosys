@@ -122,11 +122,16 @@ def test_build_command_logs_a_crop_once_per_crop(caplog: pytest.LogCaptureFixtur
     assert caplog.text.count('is widened') == 2
 
 
-def test_build_command_logs_a_crop_outside_the_frame_that_is_ignored(caplog: pytest.LogCaptureFixture) -> None:
-    device = _device_building_the_command(crop=Rectangle(x=5000, y=5000, width=100, height=100))
+@pytest.mark.parametrize('crop', [
+    Rectangle(x=5000, y=5000, width=100, height=100),
+    Rectangle(x=100, y=100, width=0, height=100),  # inside the frame, but without area
+])
+def test_build_command_logs_a_crop_that_is_empty_or_outside_the_frame_and_ignored(
+        crop: Rectangle, caplog: pytest.LogCaptureFixture) -> None:
+    device = _device_building_the_command(crop=crop)
     with caplog.at_level(logging.INFO):
         device.build_command()
-    assert 'lies outside the 1920x1200 frame and is ignored' in caplog.text
+    assert 'is empty or lies outside the 1920x1200 frame and is ignored' in caplog.text
 
 
 @pytest.mark.parametrize('crop', [
