@@ -163,6 +163,7 @@ class GmslDevice(CaptureDevice):
 
         self._capture_process: Process | None = None
         self._restart_task: asyncio.Task | None = None
+        self._logged_crop: tuple | None = None
 
         self._start_capture_task()
 
@@ -186,6 +187,10 @@ class GmslDevice(CaptureDevice):
         """Say so when the converter does not crop exactly what was requested (the cameras of other kinds do)."""
         if self.crop is None:
             return
+        logged = (self.crop, self.width, self.height, self.rotation)
+        if logged == self._logged_crop:
+            return  # every reconnect builds the command again
+        self._logged_crop = logged
         region = crop_region(self.crop, self.width, self.height, self.rotation)
         if region is None:
             self.log.warning('crop %s lies outside the %dx%d frame and is ignored', self.crop, self.width, self.height)
