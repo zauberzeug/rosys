@@ -22,6 +22,9 @@ class GmslCamera(ConfigurableCamera, TransformableCamera, CalibratableCamera):
 
     ``exposure`` is in seconds and only used if ``auto_exposure`` is off; ``gain`` is the analog multiplier
     and only used if ``auto_gain`` is off. ``width``, ``height`` and ``fps`` must be a mode the sensor offers.
+
+    The hardware converter crops exactly only on even coordinates and from 16 pixels per side,
+    so a ``crop`` is widened to what it can do and ignored if it lies outside the frame; both are logged.
     """
 
     def __init__(self,

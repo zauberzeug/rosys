@@ -66,22 +66,36 @@ def build_argus_command(sensor_id: int, *,
     )
 
 
-def _crop_stage(crop: Rectangle | None, width: int, height: int, rotation: ImageRotation) -> str:
-    """Return a conversion step that crops the frame before it gets rotated, or nothing if there is no crop.
+def crop_region(crop: Rectangle | None, width: int, height: int,
+                rotation: ImageRotation) -> tuple[int, int, int, int] | None:
+    """Return the region ``(left, top, right, bottom)`` the converter crops for the requested crop.
 
-    The crop is widened to what the converter can do exactly; the rotating step after it sizes its output itself.
+    The crop is widened to what the converter can do exactly. ``None`` means no crop is applied:
+    there is none requested or it lies outside the frame.
     """
     if crop is None:
-        return ''
+        return None
     x_span = _aligned_span(crop.x, crop.x + crop.width, width)
     y_span = _aligned_span(crop.y, crop.y + crop.height, height)
     if x_span is None or y_span is None:
-        return ''
+        return None
     (left, right), (top, bottom) = x_span, y_span
     if rotation in (ImageRotation.LEFT, ImageRotation.RIGHT):
         # the converter rejects turning a frame whose long side exceeds 16 times its short side
         left, right = _widened(left, right, width, -(-(bottom - top) // 16))
         top, bottom = _widened(top, bottom, height, -(-(right - left) // 16))
+    return left, top, right, bottom
+
+
+def _crop_stage(crop: Rectangle | None, width: int, height: int, rotation: ImageRotation) -> str:
+    """Return a conversion step that crops the frame before it gets rotated, or nothing if there is no crop.
+
+    The rotating step after it sizes its output itself.
+    """
+    region = crop_region(crop, width, height, rotation)
+    if region is None:
+        return ''
+    left, top, right, bottom = region
     # without the explicit size, nvvidconv scales the crop back up to the input size
     return (f'nvvidconv left={left} top={top} right={right} bottom={bottom} ! '
             f'video/x-raw(memory:NVMM),width={right - left},height={bottom - top} ! ')
@@ -156,6 +170,7 @@ class GmslDevice(CaptureDevice):
         if not self.auto_exposure and self.exposure * self.fps > 1:
             self.log.warning('exposure %.3fs exceeds the frame period at %dfps; lower the fps for long exposures',
                              self.exposure, self.fps)
+        self._log_crop_deviation()
         return build_argus_command(self.sensor_id,
                                    auto_exposure=self.auto_exposure,
                                    exposure=self.exposure,
@@ -166,6 +181,22 @@ class GmslDevice(CaptureDevice):
                                    height=self.height,
                                    rotation=self.rotation,
                                    crop=self.crop)
+
+    def _log_crop_deviation(self) -> None:
+        """Say so when the converter does not crop exactly what was requested (the cameras of other kinds do)."""
+        if self.crop is None:
+            return
+        region = crop_region(self.crop, self.width, self.height, self.rotation)
+        if region is None:
+            self.log.warning('crop %s lies outside the %dx%d frame and is ignored', self.crop, self.width, self.height)
+            return
+        # the requested crop within the frame, truncated to whole pixels like the converter does
+        requested = (max(0, int(self.crop.x)), max(0, int(self.crop.y)),
+                     min(self.width, int(self.crop.x + self.crop.width)),
+                     min(self.height, int(self.crop.y + self.crop.height)))
+        if region != requested:
+            self.log.info('crop %s is widened to left=%d top=%d right=%d bottom=%d, '
+                          'the smallest region the hardware converter crops exactly', self.crop, *region)
 
     def request_restart(self) -> None:
         """Schedule a single pipeline restart after the current batch of parameter changes."""

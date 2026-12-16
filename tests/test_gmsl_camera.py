@@ -98,6 +98,39 @@ def test_build_command_widens_crops_the_converter_cannot_handle() -> None:
     assert 'nvvidconv left=0 top=0 right=76 bottom=1200 !' in command, 'expected at most 16:1 when rotating'
 
 
+def _device_building_the_command(**kwargs) -> GmslDevice:
+    with patch.object(GmslDevice, '_start_capture_task'):
+        return GmslDevice(0, on_new_image_data=lambda array, timestamp: None, **kwargs)
+
+
+def test_build_command_logs_a_crop_that_is_widened(caplog: pytest.LogCaptureFixture) -> None:
+    device = _device_building_the_command(rotation=ImageRotation.LEFT, crop=Rectangle(x=0, y=0, width=16, height=1200))
+    with caplog.at_level(logging.INFO):
+        device.build_command()
+    assert 'is widened to left=0 top=0 right=76 bottom=1200' in caplog.text
+
+
+def test_build_command_logs_a_crop_outside_the_frame_that_is_ignored(caplog: pytest.LogCaptureFixture) -> None:
+    device = _device_building_the_command(crop=Rectangle(x=5000, y=5000, width=100, height=100))
+    with caplog.at_level(logging.INFO):
+        device.build_command()
+    assert 'lies outside the 1920x1200 frame and is ignored' in caplog.text
+
+
+@pytest.mark.parametrize('crop', [
+    None,
+    Rectangle(x=100, y=50, width=1000, height=600),
+    Rectangle(x=100.7, y=50.2, width=999.9, height=600.4),  # whole pixels are no deviation
+    Rectangle(x=-10, y=1100, width=3000, height=500),  # the part inside the frame is what other cameras crop, too
+])
+def test_build_command_does_not_log_a_crop_it_applies_as_requested(crop: Rectangle | None,
+                                                                   caplog: pytest.LogCaptureFixture) -> None:
+    device = _device_building_the_command(crop=crop)
+    with caplog.at_level(logging.INFO):
+        device.build_command()
+    assert 'crop' not in caplog.text
+
+
 @pytest.mark.parametrize('parameter', ['sensor_id', 'exposure', 'gain', 'fps', 'width', 'height'])
 def test_build_command_rejects_values_that_would_add_pipeline_elements(parameter: str) -> None:
     value = '1 1" ! fakesink  videotestsrc num-buffers=1 ! filesink location=/tmp/x  nvarguscamerasrc gainrange="1'
