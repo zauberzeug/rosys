@@ -111,8 +111,8 @@ class GmslDevice(CaptureDevice):
     """Captures frames from a GMSL2/FPD-Link camera attached to an NVIDIA Jetson.
 
     Uses `nvarguscamerasrc` so the hardware ISP processes frames while exposure and gain can still be pinned,
-    e.g. for long-exposure capture. Its properties are fixed at pipeline construction time, so a
-    parameter change rebuilds the pipeline.
+    e.g. for long-exposure capture. The properties of `nvarguscamerasrc` are fixed at pipeline construction time,
+    so a parameter change rebuilds the pipeline.
     """
 
     def __init__(self,
