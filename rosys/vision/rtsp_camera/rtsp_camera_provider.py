@@ -31,7 +31,7 @@ class RtspCameraProvider(CameraProvider[RtspCamera]):
 
     def restore_from_dict(self, data: dict[str, dict]) -> None:
         for camera_data in data.get('cameras', {}).values():
-            self.add_camera(RtspCamera.from_dict(camera_data), replace=True)
+            self.add_camera(RtspCamera.from_dict(camera_data))
 
     @staticmethod
     async def scan_for_cameras(network_interface: str | None = None) -> list[tuple[str, str]]:

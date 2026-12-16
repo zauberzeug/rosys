@@ -11,7 +11,7 @@ class GmslCameraProvider(CameraProvider[GmslCamera]):
 
     def restore_from_dict(self, data: dict[str, dict]) -> None:
         for camera_data in data.get('cameras', {}).values():
-            self.add_camera(GmslCamera.from_dict(camera_data), replace=True)
+            self.add_camera(GmslCamera.from_dict(camera_data))
 
     async def update_device_list(self) -> None:
         pass  # GMSL cameras cannot be discovered

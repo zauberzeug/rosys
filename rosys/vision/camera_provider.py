@@ -1,14 +1,12 @@
 import abc
-import asyncio
 import warnings
 from typing import Generic, TypeVar
 
-from nicegui import Event, background_tasks
+from nicegui import Event
 
 from .. import persistence, rosys
 from .camera.camera import Camera
 from .image import Image
-from .image_route import create_image_route
 
 T = TypeVar('T', bound=Camera)
 
@@ -54,29 +52,11 @@ class CameraProvider(Generic[T], persistence.Persistable, metaclass=abc.ABCMeta)
     def images(self) -> list[Image]:
         return sorted((i for c in self.cameras.values() for i in c.images), key=lambda i: i.time)
 
-    def add_camera(self, camera: T, *, replace: bool = False) -> T:
-        """Add a camera and return the camera the provider holds under its id.
-
-        If the provider already holds a camera with this id, that camera is kept and the given one is kept from connecting,
-        so a camera restored from persistence keeps its settings.
-        With ``replace=True`` the held camera is disconnected and replaced instead.
-        """
-        known = self._cameras.get(camera.id)
-        if known is camera:
-            return camera
-        if known is not None:
-            if not replace:
-                _keep_from_connecting(camera)
-                create_image_route(known)
-                return known
-            _keep_from_connecting(known)
-            known.NEW_IMAGE.unsubscribe(self.NEW_IMAGE.emit)
-            create_image_route(camera)
+    def add_camera(self, camera: T) -> None:
         self._cameras[camera.id] = camera
         self.CAMERA_ADDED.emit(camera)
         camera.NEW_IMAGE.subscribe(self.NEW_IMAGE.emit)
         self.request_backup()
-        return camera
 
     def remove_camera(self, camera_id: str) -> None:
         del self._cameras[camera_id]
@@ -104,15 +84,3 @@ class CameraProvider(Generic[T], persistence.Persistable, metaclass=abc.ABCMeta)
     @abc.abstractmethod
     async def update_device_list(self) -> None:
         """Add cameras for newly discovered devices and rebind known ones whose access has changed."""
-
-
-def _keep_from_connecting(camera: Camera) -> None:
-    """Withdraw the camera's pending connect at startup, or disconnect it once rosys is running."""
-    if camera.connect in rosys.startup_handlers:
-        rosys.startup_handlers.remove(camera.connect)
-        return
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        return  # NOTE: without an event loop nothing can have connected yet
-    background_tasks.create(camera.disconnect(), name=f'disconnect camera {camera.id}')

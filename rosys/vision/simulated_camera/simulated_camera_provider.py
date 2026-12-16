@@ -34,7 +34,7 @@ class SimulatedCameraProvider(CameraProvider[SimulatedCamera]):
     def restore_from_dict(self, data: dict[str, dict]) -> None:
         for camera_data in data.get('cameras', {}).values():
             camera = SimulatedCamera.from_dict(camera_data)
-            self.add_camera(camera, replace=True)
+            self.add_camera(camera)
 
     async def update_device_list(self) -> None:
         """Simulated cameras are created explicitly with `add_cameras`, so there is nothing to discover."""

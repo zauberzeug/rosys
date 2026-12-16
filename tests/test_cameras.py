@@ -5,17 +5,8 @@ import platform
 import pytest
 from nicegui import app
 
-from rosys import rosys as rosys_core
 from rosys.testing import forward
-from rosys.vision import (
-    RtspCamera,
-    RtspCameraProvider,
-    SimulatedCamera,
-    SimulatedCameraProvider,
-    UsbCamera,
-    UsbCameraProvider,
-    image_route,
-)
+from rosys.vision import RtspCamera, RtspCameraProvider, SimulatedCamera, UsbCamera, UsbCameraProvider
 
 
 async def test_simulated_camera(rosys_integration):
@@ -123,49 +114,3 @@ async def test_a_pending_finalizer_cannot_remove_the_routes_of_a_reused_id(rosys
 
     assert _image_route_count('raced_cam') == 3
     assert new_camera.base_path == 'images/raced_cam'
-
-
-def test_a_camera_with_a_known_id_is_not_added_and_does_not_connect_at_startup():
-    provider = SimulatedCameraProvider()
-    known = SimulatedCamera(id='cam')
-    provider.add_camera(known)
-    duplicate = SimulatedCamera(id='cam')
-
-    assert provider.add_camera(duplicate) is known
-    assert provider.cameras['cam'] is known
-    assert known.connect in rosys_core.startup_handlers
-    assert duplicate.connect not in rosys_core.startup_handlers
-    assert image_route._route_owners['/images/cam/placeholder']() is known
-
-
-async def test_a_camera_with_a_known_id_is_disconnected_after_startup(rosys_integration):
-    provider = SimulatedCameraProvider()
-    known = SimulatedCamera(id='cam')
-    provider.add_camera(known)
-    duplicate = SimulatedCamera(id='cam')
-
-    assert provider.add_camera(duplicate) is known
-    await forward(1)
-
-    assert known.is_connected
-    assert not duplicate.is_connected
-
-
-async def test_replacing_a_camera_disconnects_the_replaced_one(rosys_integration):
-    provider = SimulatedCameraProvider()
-    old = SimulatedCamera(id='cam', fps=5)
-    provider.add_camera(old)
-    await forward(1)
-    new = SimulatedCamera(id='cam', fps=5)
-    images: list = []
-    provider.NEW_IMAGE.subscribe(images.append)
-
-    assert provider.add_camera(new, replace=True) is new
-    await forward(1)
-
-    assert provider.cameras['cam'] is new
-    assert new.is_connected
-    assert not old.is_connected
-    assert images and all(image.camera_id == 'cam' for image in images)
-    old.NEW_IMAGE.emit(images[0])
-    assert images.count(images[0]) == 1, 'the replaced camera still feeds the provider'

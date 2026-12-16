@@ -39,5 +39,5 @@ class MultiCameraProvider(CameraProvider):
             if camera_id in provider.cameras:
                 provider.remove_camera(camera_id)
 
-    def add_camera(self, camera, *, replace: bool = False) -> Camera:
+    def add_camera(self, camera) -> None:
         raise NotImplementedError('Adding cameras to a MultiCameraProvider is not supported')
