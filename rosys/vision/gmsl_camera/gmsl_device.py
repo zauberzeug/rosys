@@ -66,7 +66,7 @@ def build_argus_command(sensor_id: int, *,
     )
 
 
-def crop_region(crop: Rectangle | None, width: int, height: int,
+def _crop_region(crop: Rectangle | None, width: int, height: int,
                 rotation: ImageRotation) -> tuple[int, int, int, int] | None:
     """Return the region ``(left, top, right, bottom)`` the converter crops for the requested crop.
 
@@ -92,7 +92,7 @@ def _crop_stage(crop: Rectangle | None, width: int, height: int, rotation: Image
 
     The rotating step after it sizes its output itself.
     """
-    region = crop_region(crop, width, height, rotation)
+    region = _crop_region(crop, width, height, rotation)
     if region is None:
         return ''
     left, top, right, bottom = region
@@ -191,7 +191,7 @@ class GmslDevice(CaptureDevice):
         if logged == self._logged_crop:
             return  # every reconnect builds the command again
         self._logged_crop = logged
-        region = crop_region(self.crop, self.width, self.height, self.rotation)
+        region = _crop_region(self.crop, self.width, self.height, self.rotation)
         if region is None:
             self.log.warning('crop %s is empty or lies outside the %dx%d frame and is ignored',
                              self.crop, self.width, self.height)
