@@ -1,6 +1,7 @@
 import logging
 import os
 import pty
+import time
 from collections.abc import Generator
 from types import SimpleNamespace
 
@@ -46,9 +47,22 @@ def receiver(rosys_integration: None) -> Generator[tuple[GnssHardware, int], Non
     os.close(device)
 
 
+def send(gnss: GnssHardware, controller: int, text: str) -> None:
+    """Write to the receiver and block until the bytes have arrived at the serial connection.
+
+    Linux delivers pty data asynchronously, so it may take longer than ``forward()``, which only advances simulated time.
+    """
+    assert gnss.serial_connection is not None
+    os.write(controller, text.encode())
+    deadline = time.monotonic() + 2.0
+    while gnss.serial_connection.in_waiting < len(text):
+        assert time.monotonic() < deadline, 'data did not arrive at the serial connection'
+        time.sleep(0.001)
+
+
 async def test_measurement_from_a_complete_sentence_set(receiver: tuple[GnssHardware, int]) -> None:
     gnss, controller = receiver
-    os.write(controller, SENTENCES.encode())
+    send(gnss, controller, SENTENCES)
     await forward(seconds=0.1)
     assert gnss.last_measurement is not None
     assert gnss.last_measurement.pose.degree_tuple[0] == pytest.approx(48.1173)
@@ -58,9 +72,9 @@ async def test_measurement_from_a_complete_sentence_set(receiver: tuple[GnssHard
 async def test_measurement_from_sentences_split_across_reads(receiver: tuple[GnssHardware, int]) -> None:
     gnss, controller = receiver
     split = SENTENCES.index('$GPGST') + 20
-    os.write(controller, SENTENCES[:split].encode())
+    send(gnss, controller, SENTENCES[:split])
     await forward(seconds=0.1)
-    os.write(controller, SENTENCES[split:].encode())
+    send(gnss, controller, SENTENCES[split:])
     await forward(seconds=0.1)
     assert gnss.last_measurement is not None
 
@@ -68,10 +82,10 @@ async def test_measurement_from_sentences_split_across_reads(receiver: tuple[Gns
 async def test_measurement_after_a_receiver_without_time(receiver: tuple[GnssHardware, int]) -> None:
     gnss, controller = receiver
     for _ in range(100):
-        os.write(controller, SENTENCES_WITHOUT_TIME.encode())
+        send(gnss, controller, SENTENCES_WITHOUT_TIME)
         await forward(seconds=0.1)
     assert gnss.last_measurement is None
-    os.write(controller, SENTENCES.encode())
+    send(gnss, controller, SENTENCES)
     await forward(seconds=0.1)
     assert gnss.last_measurement is not None
 
@@ -92,7 +106,7 @@ async def test_which_sentence_sets_are_emitted(receiver: tuple[GnssHardware, int
     measurements: list[GnssMeasurement] = []
     gnss.NEW_MEASUREMENT.subscribe(measurements.append)
     for read in reads:
-        os.write(controller, read.encode())
+        send(gnss, controller, read)
         await forward(seconds=0.1)
     assert [m.gnss_time for m in measurements] == [timestamp_from_nmea(t) for t in expected_gnss_times]
 
@@ -112,7 +126,7 @@ async def test_reconnect_after_losing_the_device(receiver: tuple[GnssHardware, i
     await forward(seconds=0.3)
     assert not lost_connection.is_open
     assert gnss.is_connected
-    os.write(controller, SENTENCES.encode())
+    send(gnss, controller, SENTENCES)
     await forward(seconds=0.1)
     assert gnss.last_measurement is not None
 
@@ -132,7 +146,7 @@ async def test_connect_without_device(monkeypatch: pytest.MonkeyPatch, caplog: p
         ports.append(SimpleNamespace(device=os.ttyname(device), description='Septentrio USB'))
         await forward(seconds=0.3)
         assert gnss.is_connected
-        os.write(controller, SENTENCES.encode())
+        send(gnss, controller, SENTENCES)
         await forward(seconds=0.1)
         assert gnss.last_measurement is not None
     finally:
