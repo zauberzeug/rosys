@@ -68,3 +68,20 @@ The following example shows how to stream images from an RTSP camera.
 ```python
 {! examples/cameras/streams.py !}
 ```
+
+## GMSL Cameras on NVIDIA Jetson
+
+GMSL2/FPD-Link cameras (e.g. a global-shutter camera on a Jetson GMSL carrier board) are accessed through NVIDIA's Argus stack via `nvarguscamerasrc`, so the hardware ISP performs debayering, white balance and tone mapping.
+Each camera is identified by its Argus `sensor_id` (the GMSL port on the board), and exposure and gain can either run on the ISP's auto algorithms or be pinned to fixed values for long-exposure capture.
+This requires a Jetson with the accelerated GStreamer stack (`gst-launch-1.0` with `nvarguscamerasrc`) and the vendor's GMSL driver installed.
+GMSL cameras cannot be discovered; register each one with `GmslCameraProvider.add_camera()`.
+
+A persistent `GmslCameraProvider` restores its cameras before the application adds its own.
+`add_camera()` with an id the provider already holds replaces only the provider's entry: the restored camera is not disconnected, and both cameras try to open the same sensor.
+The application must therefore not add a camera whose id was restored.
+`GmslCameraProvider.add_camera_if_missing()` avoids the clash: it adds a camera only if the provider does not hold its id yet, and otherwise returns the restored camera with its saved settings.
+
+```python
+provider = GmslCameraProvider().persistent()
+camera = provider.add_camera_if_missing(sensor_id=0, auto_exposure=False, exposure=0.05)
+```
