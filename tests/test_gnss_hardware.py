@@ -54,7 +54,7 @@ def send(gnss: GnssHardware, controller: int, text: str) -> None:
     """
     assert gnss.serial_connection is not None
     os.write(controller, text.encode())
-    deadline = time.monotonic() + 5.0
+    deadline = time.monotonic() + 2.0
     while gnss.serial_connection.in_waiting < len(text):
         assert time.monotonic() < deadline, 'data did not arrive at the serial connection'
         time.sleep(0.001)
