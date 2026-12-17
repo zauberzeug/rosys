@@ -237,6 +237,18 @@ def test_add_camera_if_missing_keeps_a_restored_camera_with_its_saved_settings()
     assert rosys_core.startup_handlers == startup_handlers
 
 
+def test_add_camera_if_missing_warns_about_a_different_sensor_id(caplog: pytest.LogCaptureFixture) -> None:
+    saved = GmslCamera(sensor_id=0, id='front', connect_after_init=False)
+    provider = GmslCameraProvider()
+    provider.restore_from_dict({'cameras': {saved.id: saved.to_dict()}})
+
+    with caplog.at_level(logging.WARNING):
+        camera = provider.add_camera_if_missing(sensor_id=1, id='front')
+
+    assert camera.sensor_id == 0
+    assert 'camera front: keeps its saved sensor_id 0, ignoring sensor_id 1' in caplog.text
+
+
 def test_add_camera_if_missing_adds_a_new_camera() -> None:
     provider = GmslCameraProvider()
 
