@@ -2,7 +2,7 @@ import logging
 import os
 import pty
 import time
-from collections.abc import Generator
+from collections.abc import AsyncGenerator
 from types import SimpleNamespace
 
 import pytest
@@ -37,7 +37,7 @@ SENTENCES_WITHOUT_TIME = ('$GPGGA,,,,,,0,00,,,M,,M,,*66\r\n'
 
 
 @pytest.fixture
-def receiver(rosys_integration: None) -> Generator[tuple[GnssHardware, int], None, None]:
+async def receiver(rosys_integration: None) -> AsyncGenerator[tuple[GnssHardware, int], None]:
     controller, device = pty.openpty()
     gnss = GnssHardware(antenna_pose=None, max_measurement_age=float('inf'))
     gnss.serial_connection = serial.Serial(os.ttyname(device))

@@ -8,7 +8,7 @@ readme = "README.md"
 requires-python = ">=3.11, <3.16"
 keywords = ["robot", "framework", "automation", "control", "steer"]
 dependencies = [
-    "nicegui>=4.0.0,<5",
+    "nicegui>=4.2.0,<5",
     "pyserial>=3.5,<4",
     "numpy<3.0.0",
     "scipy>=1.7.2,<2",
@@ -74,7 +74,7 @@ dev = [
     "py-spy>=0.3.10,<0.4",
     "cryptography>=50.0.0",  # https://github.com/zauberzeug/rosys/security/dependabot/153
     "sh>=2.2.4,<3",  # https://github.com/zauberzeug/rosys/security/dependabot/135
-    "mypy[faster-cache]>=1.15.0,<2.0.0",
+    "mypy>=1.15.0,<2.0.0",
     "pylint>=4.0.9,<5",  # https://github.com/zauberzeug/rosys/security/dependabot/226
     "pre-commit>=4.0.1,<5",
     "filelock>=4.3.0,<5",  # https://github.com/zauberzeug/rosys/security/dependabot/257

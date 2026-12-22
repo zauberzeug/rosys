@@ -43,7 +43,7 @@ def create_bms(**kwargs) -> BmsCanHardware:
 
 
 @pytest.fixture
-def bms(rosys_integration: None) -> BmsCanHardware:
+async def bms(rosys_integration: None) -> BmsCanHardware:
     return create_bms()
 
 
