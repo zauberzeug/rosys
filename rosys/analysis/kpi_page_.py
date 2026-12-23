@@ -7,7 +7,7 @@ from matplotlib import colormaps
 from matplotlib.colors import to_hex
 from nicegui import ui
 
-from .kpi_buckets import Month, TimeBucket, Week
+from .kpi_buckets import Day, Month, TimeBucket, Week
 from .kpi_chart import KpiChart
 from .kpi_logger import KpiLogger, str_to_date
 
@@ -47,9 +47,7 @@ class kpi_page(ABC):
             if num_days <= 7:
                 time_buckets = self.kpi_logger.days[-num_days:]
             elif num_days % 7 == 0:
-                weeks = [list(v) for _, v in groupby(self.kpi_logger.days,
-                                                     key=lambda d: str_to_date(d.date).strftime('%y-%W'))][-num_days//7:]
-                time_buckets = [Week.from_buckets(days_in_week) for days_in_week in weeks]
+                time_buckets = _group_by_week(self.kpi_logger.days)[-num_days//7:]
             elif num_days % 30 == 0 and num_days <= 90:
                 months = [list(v) for _, v in groupby(self.kpi_logger.days,
                                                       key=lambda d: str_to_date(d.date).strftime('%y-%m'))][-num_days//30:]
@@ -86,6 +84,11 @@ class kpi_page(ABC):
     @abstractmethod
     def charts(self) -> list[KpiChart]:
         pass
+
+
+def _group_by_week(days: Sequence[Day]) -> list[Week]:
+    return [Week.from_buckets(list(days_in_week))
+            for _, days_in_week in groupby(days, key=lambda d: str_to_date(d.date).isocalendar()[:2])]
 
 
 def _label(time_bucket: TimeBucket) -> str:
