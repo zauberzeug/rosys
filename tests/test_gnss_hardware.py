@@ -131,6 +131,19 @@ async def test_reconnect_after_losing_the_device(receiver: tuple[GnssHardware, i
     assert gnss.last_measurement is not None
 
 
+async def test_reconnect_when_the_link_goes_silent_without_an_error(receiver: tuple[GnssHardware, int]) -> None:
+    gnss, controller = receiver
+    os.write(controller, SENTENCES.encode())
+    await forward(seconds=0.1)
+    assert gnss.last_measurement is not None
+    lost_connection = gnss.serial_connection
+    assert lost_connection is not None
+    # the receiver keeps the port open but stops transmitting (firmware hang, antenna or RTK
+    # base link outage): read_all() keeps returning no bytes, raising nothing, forever
+    await forward(seconds=gnss._link_timeout + 0.1)  # noqa: SLF001
+    assert not lost_connection.is_open
+
+
 @pytest.mark.usefixtures('rosys_integration')
 async def test_connect_without_device(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     ports: list[SimpleNamespace] = []
