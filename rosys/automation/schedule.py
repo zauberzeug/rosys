@@ -1,7 +1,7 @@
 import functools
 import logging
 from collections.abc import Callable
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any, cast
 
 import suntime
@@ -102,7 +102,8 @@ class Schedule(persistence.Persistable):
         return weekday * 2 * 24 + hour * 2 + minute // 30
 
     def is_dark(self, hour: int, minute: int) -> bool:
-        today = datetime.fromtimestamp(rosys.time()).date()
+        # NOTE: suntime 1.3 needs a datetime instead of a date
+        today = datetime.fromtimestamp(rosys.time()).replace(hour=0, minute=0, second=0, microsecond=0)
         sun_start_hour = _get_sun_start_hour(self.location, self.sunrise_offset, today)
         sun_stop_hour = _get_sun_stop_hour(self.location, self.sunset_offset, today)
         return not sun_start_hour < hour + minute / 60 < sun_stop_hour
@@ -209,7 +210,7 @@ class Schedule(persistence.Persistable):
 
 
 @functools.lru_cache(maxsize=100)
-def _get_sun_start_hour(location: tuple[float, float] | None, offset: float, day: date) -> float:
+def _get_sun_start_hour(location: tuple[float, float] | None, offset: float, day: datetime) -> float:
     if not location:
         return 0.0
     sun = suntime.Sun(lat=location[0], lon=location[1])
@@ -218,7 +219,7 @@ def _get_sun_start_hour(location: tuple[float, float] | None, offset: float, day
 
 
 @functools.lru_cache(maxsize=100)
-def _get_sun_stop_hour(location: tuple[float, float] | None, offset: float, day: date) -> float:
+def _get_sun_stop_hour(location: tuple[float, float] | None, offset: float, day: datetime) -> float:
     if not location:
         return 24.0
     sun = suntime.Sun(lat=location[0], lon=location[1])
