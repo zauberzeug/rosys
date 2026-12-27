@@ -206,4 +206,5 @@ def _save_info(title: str, subtitle: str, time: float, frames: int) -> None:
         subtitle_y = (img.height / 2) + 100 - (subtitle_box[3] / 2)
         draw.text((subtitle_x, subtitle_y), subtitle, font=font, fill='white')
 
-        img.save(STORAGE_PATH / f'{time:.3f}{i:03}.jpg')
+        # NOTE: all frames share the suffix, so they are not skipped as isolated frames of different cameras
+        img.save(STORAGE_PATH / f'{time:.3f}{i:03}_INFO.jpg')
