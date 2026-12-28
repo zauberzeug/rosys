@@ -7,6 +7,7 @@ readable message (all but the final unflushed chunk).
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from struct import error as StructError
 from uuid import uuid4
@@ -42,6 +43,9 @@ def reindex(path: Path | str, *, chunk_size: int = 1_048_576) -> int:
     writes a fresh, indexed copy, metadata records included. Messages in the final
     unflushed chunk of a crashed recording are unrecoverable.
 
+    The modification time is kept: it tells when the recording was last written, which
+    orders the recordings by age for the disk budget and the recordings page.
+
     Only read-side failures on the crashed tail are tolerated; any write-side
     failure (e.g. ENOSPC while the temp copy transiently doubles disk usage)
     removes the temp file and re-raises, so the original complete file is never
@@ -61,6 +65,7 @@ def reindex(path: Path | str, *, chunk_size: int = 1_048_576) -> int:
     count = 0
     try:
         with open(path, 'rb') as source, open(temp, 'wb') as target:
+            stat = os.fstat(source.fileno())
             writer = Writer(target, compression=CompressionType.ZSTD, chunk_size=chunk_size)
             started = False
             schemas: dict[int, int] = {}
@@ -93,6 +98,7 @@ def reindex(path: Path | str, *, chunk_size: int = 1_048_576) -> int:
             if not started:
                 writer.start(profile='', library='rosys-reindex')
             writer.finish()
+        os.utime(temp, ns=(stat.st_atime_ns, stat.st_mtime_ns))
     except BaseException:  # a write-side failure must not leave a truncated temp (nor replace the original)
         temp.unlink(missing_ok=True)
         raise
