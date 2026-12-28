@@ -55,7 +55,8 @@ class Odometer(PoseProvider, FrameProvider):
         robot_moved: bool = False
         for velocity in velocities:
             if not self.history:
-                self.odometry_frame = self._pose  # NOTE: the local history starts at zero, so continue from the current pose
+                # NOTE: the local history starts at zero, so continue from the current pose
+                self.odometry_frame = deepcopy(self._pose)
                 self.history.append(Pose(time=velocity.time))
                 continue
 
