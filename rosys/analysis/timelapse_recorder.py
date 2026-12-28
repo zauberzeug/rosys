@@ -172,7 +172,7 @@ def _save_image(image: RosysImage,
         _write(message, draw, x, y)
     if overlay:
         style = 'position:absolute;top:0;left:0;pointer-events:none'
-        viewbox = f'0 0 {image.size.width} {image.size.width}'
+        viewbox = f'0 0 {image.size.width} {image.size.height}'
         svg_image = svg2png(bytestring=f'<svg style="{style}" viewBox="{viewbox}">{overlay}</svg>')
         assert svg_image is not None
         overlay_img = PILImage.open(io.BytesIO(svg_image))
