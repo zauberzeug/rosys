@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -43,6 +44,22 @@ def test_reindex_recovers_and_indexes(mcap_dir: Path) -> None:
 
     assert recovered > 0
     assert is_indexed(path)
+
+
+async def test_reindex_keeps_age_of_recording(mcap_dir: Path) -> None:
+    """Reindexing an old recording does not make it the newest one, which the disk budget would delete last."""
+    recorder = McapRecorder(output_dir=mcap_dir, auto_start=False)
+    old, new = mcap_dir / 'old.mcap', mcap_dir / 'new.mcap'
+    _write_unindexed(old)
+    _write_unindexed(new)
+    os.utime(old, (1000, 1000))
+    os.utime(new, (2000, 2000))
+
+    await recorder.reindex_unindexed()
+
+    assert recorder.unindexed_recordings() == []
+    assert old.stat().st_mtime == 1000
+    assert recorder.recordings == [new, old]
 
 
 async def test_reindex_unindexed_via_recorder(mcap_dir: Path) -> None:

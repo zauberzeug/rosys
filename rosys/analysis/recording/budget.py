@@ -37,7 +37,7 @@ def select_deletions(recordings: list[StoredRecording], *, max_kept_size: int, m
     kept = [recording for recording in by_age if recording.kept]
     unprotected: list[StoredRecording] = []
     kept_size = sum(recording.size for recording in kept)
-    for recording in kept[:-1]:  # the newest kept file is the one just filed away
+    for recording in kept[:-1]:  # this bound spares the newest kept file
         if kept_size <= max_kept_size:
             break
         if not recording.protected:
