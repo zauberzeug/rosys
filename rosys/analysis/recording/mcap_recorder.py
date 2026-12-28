@@ -365,7 +365,7 @@ class McapRecorder:
             return None
         target = self.output_dir / name
         if target.suffix != '.mcap':
-            target = target.with_suffix('.mcap')
+            target = target.with_name(f'{name}.mcap')  # appended, as with_suffix would cut "v1.2" to "v1"
         if target == path:
             return None
         try:

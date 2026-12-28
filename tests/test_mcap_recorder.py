@@ -424,6 +424,20 @@ async def test_rename_recording(mcap_dir: Path) -> None:
     assert recorder.rename_recording(new_path, 'my other run') == mcap_dir / 'my other run.mcap'
 
 
+async def test_rename_keeps_dots_in_name(mcap_dir: Path) -> None:
+    """Only a missing ``.mcap`` is added, so names that differ after a dot stay apart."""
+    recorder = McapRecorder(output_dir=mcap_dir, auto_start=False)
+    recorder.add_topic('/test', _schema())
+    for value, name in enumerate(['field v1.1', 'field v1.2', '2026.12.28.mcap']):
+        recorder.start()
+        recorder.log_message('/test', _json({'value': value}), timestamp_ns=NS)
+        await recorder.stop()
+        path = next(path for path in recorder.recordings if path.parent == recorder.parts_dir)
+        assert recorder.rename_recording(path, name) == mcap_dir / f'{name.removesuffix(".mcap")}.mcap'
+
+    assert len(recorder.recordings) == 3
+
+
 async def test_rename_active_recording_refused(mcap_dir: Path) -> None:
     recorder = McapRecorder(output_dir=mcap_dir, auto_start=False)
     recorder.start()
