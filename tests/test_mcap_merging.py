@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -207,15 +208,18 @@ async def test_a_topic_keeps_the_schema_each_source_recorded_it_with(mcap_dir: P
 
 
 async def test_a_run_merges_into_a_kept_recording_that_replaces_its_parts(mcap_dir: Path) -> None:
-    """The merged run is one kept file; its parts are gone once it is in place."""
+    """The merged run is one kept file, as old as its newest part; its parts are gone once it is in place."""
     recorder = _recorder(mcap_dir)
     parts = await _record(recorder, [[0], [1], [2]], name='mission')
+    for index, part in enumerate(parts):
+        os.utime(part, (1000 + index, 1000 + index))
 
     target = await recorder.merge(parts, 'mission_merged')
 
     assert target == mcap_dir / 'mission_merged.mcap'
     assert _files(mcap_dir) == {'mission_merged.mcap'}
     assert _values(target) == [0, 1, 2]
+    assert target.stat().st_mtime == 1002
 
 
 async def test_a_run_with_an_unindexed_part_can_be_merged(mcap_dir: Path) -> None:
