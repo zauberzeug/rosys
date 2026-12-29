@@ -111,8 +111,12 @@ class Persistable(abc.ABC):
             raise RuntimeError('Backup failed: Persistence is disabled.')
         if self._filepath is None:
             raise RuntimeError('Backup failed: This object is not persistent. Call persistent() first.')
-        self._filepath.write_text(json.dumps(self.backup_to_dict()))
-        self._needs_backup = False
+        self._needs_backup = False  # before reading the data, so that a request during the backup is not lost
+        try:
+            self._filepath.write_text(json.dumps(self.backup_to_dict()))
+        except BaseException:
+            self._needs_backup = True
+            raise
 
     async def restore(self) -> None:
         """Restore the object from the persistence file.
