@@ -121,7 +121,7 @@ class Intrinsics:
 
 log = logging.getLogger('rosys.vision.calibration')
 
-MAX_UNDISTORTED_ANGLE = np.deg2rad(70)
+MAX_UNDISTORTED_ANGLE = np.deg2rad(75)
 """Largest angle to the optical axis that an undistorted fisheye image is laid out for (rad)."""
 
 
