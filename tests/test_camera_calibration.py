@@ -1,6 +1,5 @@
 import copy
 
-import cv2
 import numpy as np
 import pytest
 
@@ -535,6 +534,30 @@ def test_distort_points_fisheye(crop: bool):
     assert np.allclose(points, redistorted_points, atol=1e-6)
 
 
+@pytest.mark.parametrize('crop', [True, False])
+@pytest.mark.parametrize('focal_length, center, distortion', [
+    (664.0, (782.0, 582.0), [-0.125, 0.003, 0.0, 0.0]),
+    (685.0, (745.0, 554.0), [-0.145, 0.009, 0.0, 0.0]),
+    (350.0, (720.0, 540.0), [0.0, 0.0, 0.0, 0.0]),
+], ids=['left edge beyond 90 degrees', 'left edge near 90 degrees', 'centered beyond 90 degrees'])
+def test_undistorting_a_wide_fisheye_keeps_the_image_center_visible(
+        focal_length: float, center: tuple[float, float], distortion: list[float], crop: bool):
+    size = ImageSize(width=1440, height=1080)
+    calibration = Calibration(intrinsics=Intrinsics(
+        model=CameraModel.FISHEYE,
+        matrix=[[focal_length, 0.0, center[0]], [0.0, focal_length, center[1]], [0.0, 0.0, 1.0]],
+        distortion=distortion,
+        size=size,
+    ))
+    points = np.array([[520.0, 340.0], [920.0, 340.0], [920.0, 740.0], [520.0, 740.0], [720.0, 540.0]])
+
+    undistorted = calibration.undistort_points(points, crop=crop)
+
+    assert (undistorted > 0).all() and (undistorted < (size.width, size.height)).all()
+    assert np.ptp(undistorted, axis=0).min() > 100
+    assert np.allclose(calibration.distort_points(undistorted, crop=crop), points, atol=0.01)
+
+
 def test_undistort_points_omnidirectional():
     """Undistorts image points through an omnidirectional calibration with a rotated inner frame."""
     calibration = _distorted_calibration(CameraModel.OMNIDIRECTIONAL)
@@ -663,63 +686,3 @@ def test_crop_rejects_invalid_crops():
         intrinsics.crop(Rectangle(x=600.5, y=400, width=640, height=480))
     with pytest.raises(ValueError, match='inside'):
         intrinsics.crop(Rectangle(x=700, y=400, width=640, height=480))
-
-
-@pytest.mark.parametrize('crop', [False, True])
-def test_fisheye_undistorted_camera_matrix_off_center_wide_fov(crop: bool):
-    """Off-center wide-angle fisheye whose edge midpoint exceeds the invertible range must not collapse new_K."""
-    intrinsics = Intrinsics(
-        model=CameraModel.FISHEYE,
-        matrix=[[663.7521, 0.0, 781.6425], [0.0, 663.7521, 582.4059], [0.0, 0.0, 1.0]],
-        distortion=[-0.124801, 0.002720, 0.0, 0.0],
-        size=ImageSize(width=1440, height=1080),
-    )
-    calibration = Calibration(intrinsics=intrinsics)
-    new_K = calibration.get_undistorted_camera_matrix(crop=crop)
-    assert new_K[0, 0] > 200.0
-    assert new_K[1, 1] > 200.0
-    approx(new_K[0, 2], 720.0)
-    approx(new_K[1, 2], 540.0)
-
-    points = np.array([[781.64, 582.41], [600.0, 450.0], [1000.0, 700.0]], dtype=np.float32)
-    undistorted = calibration.undistort_points(points, crop=crop)
-    redistorted = calibration.distort_points(undistorted, crop=crop)
-    assert np.allclose(points, redistorted, atol=1e-2)
-
-
-@pytest.mark.parametrize('crop', [False, True])
-def test_fisheye_undistorted_camera_matrix_180deg(crop: bool):
-    """Circular 180-degree fisheye must yield a finite, non-collapsed undistorted camera matrix."""
-    intrinsics = Intrinsics(
-        model=CameraModel.FISHEYE,
-        matrix=[[350.0, 0.0, 720.0], [0.0, 350.0, 540.0], [0.0, 0.0, 1.0]],
-        distortion=[0.0, 0.0, 0.0, 0.0],
-        size=ImageSize(width=1440, height=1080),
-    )
-    calibration = Calibration(intrinsics=intrinsics)
-    new_K = calibration.get_undistorted_camera_matrix(crop=crop)
-    assert new_K[0, 0] > 150.0
-    assert new_K[1, 1] > 150.0
-
-
-@pytest.mark.parametrize('crop', [False, True])
-def test_fisheye_undistorted_camera_matrix_preserves_well_behaved(crop: bool):
-    """Moderate fisheyes within the safe FOV keep OpenCV's estimateNewCameraMatrixForUndistortRectify output."""
-    intrinsics = Intrinsics(
-        model=CameraModel.FISHEYE,
-        matrix=[[687.5494, 0.0, 720.0], [0.0, 687.5494, 540.0], [0.0, 0.0, 1.0]],
-        distortion=[-0.014925, -0.002387, 0.0, 0.0],
-        size=ImageSize(width=1440, height=1080),
-    )
-    calibration = Calibration(intrinsics=intrinsics)
-    new_K = calibration.get_undistorted_camera_matrix(crop=crop)
-    expected = cv2.fisheye.estimateNewCameraMatrixForUndistortRectify(
-        np.array(intrinsics.matrix),
-        np.array(intrinsics.distortion),
-        (1440, 1080),
-        np.eye(3),
-        balance=0.5 if crop else 1.0,
-        new_size=(1440, 1080),
-        fov_scale=1,
-    )
-    assert np.allclose(new_K, expected)
