@@ -1,6 +1,6 @@
 import asyncio
 import re
-from collections.abc import Generator
+from collections.abc import AsyncGenerator
 from pathlib import Path
 
 import pytest
@@ -43,7 +43,7 @@ class VersionCommunicationSimulation(CommunicationSimulation):
 
 
 @pytest.fixture
-def lizard_firmware(rosys_integration: None) -> Generator[LizardFirmware, None, None]:
+async def lizard_firmware(rosys_integration: None) -> AsyncGenerator[LizardFirmware, None]:
     """A firmware restricted to Lizard versions below 0.14.0."""
     robot_brain = RobotBrain(VersionCommunicationSimulation(),
                              enable_esp_on_startup=False,

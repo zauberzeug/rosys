@@ -421,7 +421,11 @@ async def test_rename_recording(mcap_dir: Path) -> None:
     assert new_path == mcap_dir / 'my run.mcap'
     assert recorder.recordings == [new_path]
     assert not path.exists()
-    assert recorder.rename_recording(new_path, 'my other run') == mcap_dir / 'my other run.mcap'
+    for name, expected in [('my other run', 'my other run.mcap'),
+                           ('field v1.2', 'field v1.2.mcap'),  # only a missing ".mcap" is added
+                           ('2026.12.28.mcap', '2026.12.28.mcap')]:
+        new_path = recorder.rename_recording(new_path, name)
+        assert new_path == mcap_dir / expected
 
 
 async def test_rename_active_recording_refused(mcap_dir: Path) -> None:

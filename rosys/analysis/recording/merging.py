@@ -31,7 +31,8 @@ def merge_into_place(sources: list[Path], target: Path, *, start_time_ns: int = 
 
     Unindexed sources (e.g. left by a crash) are reindexed first. The merge writes to a staging
     file beside ``target`` and only a finished file takes the target name, refusing an existing
-    one, so an interrupted or failed merge leaves the sources untouched.
+    one, so an interrupted or failed merge leaves the sources untouched. The merged file takes the
+    modification time of the newest source, so merging an old run does not make it a new recording.
 
     Blocking I/O and ZSTD recompression; call via ``rosys.run.io_bound``.
 
@@ -45,10 +46,12 @@ def merge_into_place(sources: list[Path], target: Path, *, start_time_ns: int = 
     for source in sources:
         if not is_indexed(source):
             reindex(source)
+    mtime_ns = max(source.stat().st_mtime_ns for source in sources)
     staging = target.with_name(f'{target.name}.merge-{uuid4().hex}')
     try:
         count = merge_recordings(sources, staging, start_time_ns=start_time_ns)
         if count:
+            os.utime(staging, ns=(mtime_ns, mtime_ns))
             os.link(staging, target)  # atomic: fails if the target exists, so no recording is overwritten
     finally:
         staging.unlink(missing_ok=True)

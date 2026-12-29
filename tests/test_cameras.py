@@ -29,6 +29,13 @@ async def test_changing_simulated_camera_resolution_while_connected(rosys_integr
     assert camera.latest_captured_image.size.height == 50
 
 
+async def test_a_none_parameter_keeps_the_cached_value_while_disconnected(rosys_integration):
+    camera = SimulatedCamera(id='test_cam', fps=3, connect_after_init=False)
+    await camera.set_parameters({'fps': None, 'resolution': (100, 50)})
+    assert camera.parameters['fps'] == 3, 'expected None to mean unchanged'
+    assert camera.parameters['resolution'] == (100, 50)
+
+
 async def test_usb_camera(rosys_integration):
     if platform.system() != 'Linux':
         pytest.skip('UsbCamera is only supported on Linux.')

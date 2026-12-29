@@ -162,7 +162,7 @@ class McapRecorder:
             recordings are deleted before a part is opened to stay under it, oldest first. Peak disk usage
             is therefore ``max_total_size_mb + max_part_size_mb``, as the growing part is not counted.
         :param max_kept_size_mb: bound for kept recordings within the budget; beyond it the oldest are
-            deleted, sparing the newest (the one just filed away) however large it is and every protected one.
+            deleted, sparing the newest however large it is and every protected one.
         :param chunk_size: MCAP chunk size in bytes (larger chunks compress better and flush
             less often).
         :param flush_interval: seconds between background flushes of the queue to disk.
@@ -365,7 +365,7 @@ class McapRecorder:
             return None
         target = self.output_dir / name
         if target.suffix != '.mcap':
-            target = target.with_suffix('.mcap')
+            target = target.with_name(f'{name}.mcap')  # appended, as with_suffix would cut "v1.2" to "v1"
         if target == path:
             return None
         try:

@@ -73,6 +73,8 @@ class ConfigurableCamera(Camera):
 
     def _write_values_to_cache(self, new_values: dict[str, Any]) -> None:
         for name, value in new_values.items():
+            if value is None and self.IGNORE_NONE_VALUES:
+                continue
             if name in self._parameters:
                 self._parameters[name].value = value
 

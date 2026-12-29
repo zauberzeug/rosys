@@ -15,6 +15,7 @@ from nicegui import app
 
 from .. import run
 from ..geometry import Rectangle
+from ..helpers import call_on_loop
 from .calibration import Calibration
 from .image import Image
 from .image_processing import DEFAULT_JPEG_QUALITY, encode_image_as_jpeg, process_ndarray_image, validate_jpeg_quality
@@ -147,7 +148,7 @@ def create_image_route(camera: Camera) -> None:
     app.add_api_route(timestamp_url, get_camera_image)
     app.add_api_route(undistorted_url, get_camera_image_undistorted)
 
-    weakref.finalize(camera, _remove_image_routes, camera_ref, urls)
+    weakref.finalize(camera, call_on_loop, _remove_image_routes, camera_ref, urls)
 
 
 def _remove_image_routes(camera_ref: weakref.ref[Camera], urls: tuple[str, ...]) -> None:

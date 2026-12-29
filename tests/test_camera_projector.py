@@ -1,10 +1,11 @@
+import threading
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from rosys.testing import forward
-from rosys.vision import CalibratableCamera, CameraProjector
+from rosys.vision import CalibratableCamera, CameraProjector, camera_objects
 
 
 def test_release_without_acquire_raises():
@@ -45,6 +46,24 @@ async def test_repeater_only_runs_while_acquired():
     projector.acquire()
     await forward(0.5)
     assert '3' in projector.projections, 're-acquiring restarts the repeater'
+
+
+@pytest.mark.usefixtures('rosys_integration')
+async def test_finalizer_in_worker_thread_does_not_stop_a_new_consumer():
+    cam = CalibratableCamera(id='1')
+    cam.set_perfect_calibration(z=3)
+    projector = CameraProjector(SimpleNamespace(cameras={'1': cam}), interval=0.1)
+    consumer = camera_objects.__new__(camera_objects)  # NOTE: the finalizer needs no scene
+    consumer.camera_projector = projector
+    consumer._holds_projector = False  # pylint: disable=protected-access
+    consumer._acquire_projector()  # pylint: disable=protected-access
+
+    thread = threading.Thread(target=consumer.__del__)  # e.g. run by a collection in a worker thread
+    thread.start()
+    thread.join()  # NOTE: block the event loop like a page that is being built
+    projector.acquire()
+    await forward(0.5)
+    assert '1' in projector.projections, 'the late release must not stop the repeater for the new consumer'
 
 
 def test_projection():

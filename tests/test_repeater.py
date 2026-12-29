@@ -2,6 +2,7 @@ import asyncio
 import functools
 import gc
 import logging
+import threading
 import weakref
 from dataclasses import dataclass
 
@@ -348,3 +349,29 @@ async def test_repeater_stops_when_object_is_collected():
     assert task not in Repeater.tasks  # the done-callback pruned the registry
     assert repeater._task is None  # pylint: disable=protected-access  # ...and cleared the reference, like stop()
     assert len(calls) == calls_while_alive  # and stopped ticking after collection
+
+
+class ThreadRecordingSet(set):
+    def __init__(self, items) -> None:
+        super().__init__(items)
+        self.threads: set[int] = set()
+
+    def discard(self, item) -> None:
+        self.threads.add(threading.get_ident())
+        super().discard(item)
+
+
+@pytest.mark.usefixtures('rosys_integration')
+async def test_stop_from_worker_thread_runs_on_the_event_loop(monkeypatch: pytest.MonkeyPatch):
+    tasks_ = ThreadRecordingSet(Repeater.tasks)
+    monkeypatch.setattr(Repeater, 'tasks', tasks_)
+    calls: list[float] = []
+    ticker = Ticker(calls)
+    repeater = rosys.on_repeat(ticker.step, 0.1)
+    await forward(0.5)
+    assert repeater.running
+
+    await asyncio.to_thread(repeater.stop)  # e.g. a finalizer run by a collection in a worker thread
+    await forward(0.5)
+    assert not repeater.running
+    assert tasks_.threads == {threading.get_ident()}

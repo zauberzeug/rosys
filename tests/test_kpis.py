@@ -3,6 +3,7 @@ from datetime import timedelta
 import pytest
 
 from rosys.analysis import Day, KpiLogger, date_to_str, str_to_date
+from rosys.analysis.kpi_page_ import _group_by_week, _label
 from rosys.testing import forward
 
 
@@ -52,3 +53,16 @@ def test_packing_old_days_into_month(
     for i, expected in enumerate(expected_sums):
         assert kpi_logger.months[i].incidents['problem'] == expected
         assert kpi_logger.months[i].incidents['success'] == expected
+
+
+@pytest.mark.parametrize('last_sunday, expected_labels', [
+    ('2026-06-28', ['#24', '#25', '#26']),
+    ('2026-01-04', ['#51', '#52', '#1']),
+    ('2027-01-03', ['#51', '#52', '#53']),
+])
+def test_grouping_days_by_week_over_new_year(last_sunday: str, expected_labels: list[str]):
+    sunday = str_to_date(last_sunday).date()
+    days = [Day(date=date_to_str(sunday - timedelta(days=d)), incidents=dict(problem=1)) for d in range(21)][::-1]
+    weeks = _group_by_week(days)
+    assert [_label(week) for week in weeks] == expected_labels
+    assert [week.incidents['problem'] for week in weeks] == [7, 7, 7]

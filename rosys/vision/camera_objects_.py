@@ -5,6 +5,7 @@ from nicegui import ui
 from nicegui.elements.scene.objects import Cylinder, Group, Object3D, Text, Texture
 
 from .. import run
+from ..helpers import call_on_loop
 from .calibratable_camera_provider import CalibratableCameraProvider
 from .camera import CalibratableCamera
 from .camera_projector import CameraProjector
@@ -60,7 +61,10 @@ class CameraObjects(Group):
 
     def __del__(self) -> None:
         try:
-            self._release_projector()
+            if self._holds_projector:
+                self._holds_projector = False
+                # NOTE: hand over counting and stopping together so that a late stop cannot hit a new consumer
+                call_on_loop(self.camera_projector.release)
         except Exception:
             pass  # NOTE: finalizers can run during interpreter teardown where anything may be gone already
 
