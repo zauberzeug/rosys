@@ -1,5 +1,6 @@
 import asyncio
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -102,17 +103,16 @@ async def test_persistable() -> None:
 
 
 @pytest.mark.usefixtures('rosys_integration')
-async def test_backup_request_during_backup_is_not_lost() -> None:
+async def test_backup_requests_are_not_lost(tmp_path: Path) -> None:
     class Counter(persistence.Persistable):
         def __init__(self) -> None:
             super().__init__()
-            self.value = 1
-            self.next_value: int | None = 2
+            self.value: Any = 1
 
         def backup_to_dict(self) -> dict[str, Any]:
             data = {'value': self.value}
-            if self.next_value is not None:  # the value changes on the main thread while the backup is being written
-                self.value, self.next_value = self.next_value, None
+            if self.value == 1:  # the value changes while the backup is being written
+                self.value = 2
                 self.request_backup()
             return data
 
@@ -120,30 +120,16 @@ async def test_backup_request_during_backup_is_not_lost() -> None:
             self.value = data['value']
 
     counter = Counter()
-    counter.persistent(key='counter', restore=False, disable_in_tests=False)
+    counter.persistent(key='counter', path=tmp_path, restore=False, disable_in_tests=False)
+    path = tmp_path / 'counter.json'
+
+    counter.sync_backup()
+    assert path.read_text() == '{"value": 1}'
+    await forward(until=lambda: path.read_text() == '{"value": 2}')
+
+    counter.value = object()
     counter.request_backup()
-
-    # pylint: disable=protected-access
-    assert counter._filepath is not None
-    await counter._backup_if_requested()
-    assert counter._filepath.read_text() == '{"value": 1}'
-    await counter._backup_if_requested()
-    assert counter._filepath.read_text() == '{"value": 2}'
-    assert not counter._needs_backup
-
-
-@pytest.mark.usefixtures('rosys_integration')
-async def test_failed_backup_is_still_requested() -> None:
-    class Unserializable(persistence.Persistable):
-        def backup_to_dict(self) -> dict[str, Any]:
-            return {'value': object()}
-
-        def restore_from_dict(self, data: dict[str, Any]) -> None:
-            pass
-
-    persistable = Unserializable()
-    persistable.persistent(key='unserializable', restore=False, disable_in_tests=False)
-    persistable.request_backup()
     with pytest.raises(TypeError, match='not JSON serializable'):
-        persistable.sync_backup()
-    assert persistable._needs_backup  # pylint: disable=protected-access
+        counter.sync_backup()
+    counter.value = 3
+    await forward(until=lambda: path.read_text() == '{"value": 3}')
