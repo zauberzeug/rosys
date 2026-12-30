@@ -79,11 +79,13 @@ class Driver:
         :param stop_at_end: Whether to stop at the end of the path (default: ``True``).
         :raises DrivingAbortedException: If the driving process is aborted.
         """
-        for segment in path:
+        for i, segment in enumerate(path):
+            # NOTE: an earlier segment can be equal to the last one, e.g. when driving laps
+            is_last = i == len(path) - 1
             await self.drive_spline(segment.spline,
                                     flip_hook=segment.backward,
-                                    throttle_at_end=throttle_at_end and segment == path[-1],
-                                    stop_at_end=stop_at_end and segment == path[-1])
+                                    throttle_at_end=throttle_at_end and is_last,
+                                    stop_at_end=stop_at_end and is_last)
 
     @track
     async def drive_to(self,
