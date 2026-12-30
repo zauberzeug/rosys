@@ -298,6 +298,21 @@ def test_omnidirectional_projection():
         assert np.allclose(world_point.tuple, world_point_.tuple, atol=1e-6)
 
 
+def test_omnidirectional_projection_with_a_rotated_inner_frame():
+    """The inner rotation only chooses the view of the undistorted image, it must not change the projection."""
+    cam, world_points = demo_omnidirectional_data()
+    assert cam.calibration is not None
+    assert cam.calibration.intrinsics.omnidir_params is not None
+    cam.calibration.intrinsics.omnidir_params.rotation = Rotation.from_euler(0.1, 0.2, 0.3)
+
+    for world_point in world_points:
+        image_point = cam.calibration.project_to_image(world_point)
+        assert image_point is not None
+        world_point_ = cam.calibration.project_from_image(image_point, target_height=world_point.z)
+        assert world_point_ is not None
+        assert np.allclose(world_point.tuple, world_point_.tuple, atol=1e-6)
+
+
 def test_array_projection():
     cam, world_points = demo_data()
     assert cam.calibration is not None

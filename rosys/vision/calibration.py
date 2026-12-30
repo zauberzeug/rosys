@@ -400,9 +400,9 @@ class Calibration:
             undistorted = cv2.fisheye.undistortPoints(image_points, K, D)
         elif self.intrinsics.model == CameraModel.OMNIDIRECTIONAL:
             assert self.intrinsics.omnidir_params is not None, 'Omnidirectional parameters are unset'
-            R: FloatArray = self.intrinsics.omnidir_params.rotation.matrix.astype(np.float64)
             xi = np.array(self.intrinsics.omnidir_params.xi, dtype=np.float64)
-            undistorted = cv2.omnidir.undistortPoints(image_points, K, D, xi=xi, R=R)
+            # NOTE: the inner rotation only turns the undistorted image, so it must not turn the rays of the camera
+            undistorted = cv2.omnidir.undistortPoints(image_points, K, D, xi=xi, R=np.eye(3))
         else:
             raise ValueError(f'Unknown camera model "{self.intrinsics.model}"')
 
