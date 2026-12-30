@@ -25,8 +25,12 @@ class ObstacleMap:
             _, _, yaw = grid.from_3d_grid(0, 0, layer)
             kernel = robot_renderer.render(grid.pixel_size, yaw).astype(np.uint8)
             self.stack[:, :, layer] = cv2.dilate(self.map.astype(np.uint8), kernel)
-            self.dist_stack[:, :, layer] = \
-                ndimage.distance_transform_edt(~self.stack[:, :, layer]) * grid.pixel_size
+            if self.stack[:, :, layer].any():
+                self.dist_stack[:, :, layer] = \
+                    ndimage.distance_transform_edt(~self.stack[:, :, layer]) * grid.pixel_size
+            else:
+                # NOTE: without any obstacle the distance transform would measure the distance to a corner of the grid
+                self.dist_stack[:, :, layer] = np.inf
             if deadline and time.time() > deadline:
                 raise TimeoutError('obstacle map creation took too long')
 

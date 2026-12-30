@@ -70,6 +70,18 @@ async def test_test_spline(path_planner: PathPlanner) -> None:
     assert await path_planner.test_spline(spline) is True
 
 
+async def test_obstacle_distance(path_planner: PathPlanner) -> None:
+    await forward(1.0)
+
+    for x in [0.0, 0.5, 1.0]:
+        assert await path_planner.get_obstacle_distance(Pose(x=x, y=0)) == np.inf
+
+    obstacle = create_obstacle(x=3, y=0)
+    path_planner.obstacles[obstacle.id] = obstacle
+    assert await path_planner.get_obstacle_distance(Pose(x=0, y=0)) == pytest.approx(1.75, abs=0.15)
+    assert await path_planner.get_obstacle_distance(Pose(x=1, y=0)) == pytest.approx(0.75, abs=0.15)
+
+
 def test_grow_map(shape: Prism) -> None:
     planner = DelaunayPlanner(shape.outline)
     assert planner.obstacle_map is None
