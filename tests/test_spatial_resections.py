@@ -3,6 +3,7 @@ import pytest
 
 from rosys.geometry import Point3d, Rotation
 from rosys.vision import CalibratableCamera, SpatialResection
+from rosys.vision.calibration import CameraModel, OmnidirParameters
 
 
 def demo_data(parallel_lines: bool = False) -> tuple[CalibratableCamera, np.ndarray, np.ndarray]:
@@ -179,3 +180,27 @@ def test_spatial_resection_with_a_rational_distortion_model():
     assert np.allclose(result.camera_pose.point_3d.array, cam.calibration.extrinsics.point_3d.array, atol=1e-6)
     assert np.allclose(result.camera_pose.rotation.quaternion,
                        cam.calibration.extrinsics.rotation.quaternion, atol=1e-6)
+
+
+def test_spatial_resection_with_an_omnidirectional_camera():
+    cam = CalibratableCamera(id='1')
+    cam.set_perfect_calibration(width=1280, height=960, focal_length=720,
+                                x=0.3, y=0.1, z=1.5,
+                                roll=np.pi + 0.2, pitch=0.1, yaw=0.4,
+                                distortion=[-0.05, 0.01, -0.002, 0.001])
+    assert cam.calibration is not None
+    cam.calibration.intrinsics.model = CameraModel.OMNIDIRECTIONAL
+    cam.calibration.intrinsics.omnidir_params = OmnidirParameters(xi=0.8)
+
+    world_points = np.array([[x, y, 0.0]
+                             for x in np.linspace(-0.8, 0.8, 9)
+                             for y in np.linspace(-0.6, 0.6, 7)])
+    image_points = cam.calibration.project_to_image(world_points)
+
+    result = SpatialResection(cam.calibration.intrinsics).pnp_with_lsa(world_points=world_points,
+                                                                       image_points=image_points)
+
+    assert result.success
+    assert np.allclose(result.camera_pose.point_3d.array, cam.calibration.extrinsics.point_3d.array, atol=1e-4)
+    assert np.allclose(result.camera_pose.rotation.quaternion,
+                       cam.calibration.extrinsics.rotation.quaternion, atol=1e-4)

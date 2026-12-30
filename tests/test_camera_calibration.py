@@ -1,5 +1,6 @@
 import copy
 
+import cv2
 import numpy as np
 import pytest
 
@@ -557,6 +558,24 @@ def _distorted_calibration(camera_model: CameraModel = CameraModel.PINHOLE) -> C
                             size=ImageSize(width=1280, height=960))
     extrinsics = Pose3d(x=0.3, y=0.0, z=0.6, rotation=Rotation.from_euler(np.pi, 0.0, 0.0))
     return Calibration(intrinsics=intrinsics, extrinsics=extrinsics)
+
+
+@pytest.mark.parametrize('rotation', [Rotation.zero(), Rotation.from_euler(0.1, 0.2, 0.3)],
+                         ids=['plain', 'rotated inner frame'])
+def test_undistorted_points_of_an_omnidirectional_camera_match_the_undistorted_image(rotation: Rotation):
+    calibration = _distorted_calibration(CameraModel.OMNIDIRECTIONAL)
+    assert calibration.intrinsics.omnidir_params is not None
+    calibration.intrinsics.omnidir_params.rotation = rotation
+    points = np.array([[400.0, 300.0], [640.0, 480.0], [900.0, 700.0]])
+
+    undistorted_points = calibration.undistort_points(points)
+
+    for point, undistorted_point in zip(points, undistorted_points, strict=True):
+        image = np.zeros((960, 1280, 3), dtype=np.uint8)
+        cv2.circle(image, (int(point[0]), int(point[1])), 6, (255, 255, 255), -1)
+        moments = cv2.moments(calibration.undistort_image(image)[:, :, 0])
+        dot = (moments['m10'] / moments['m00'], moments['m01'] / moments['m00'])
+        assert np.allclose(undistorted_point, dot, atol=0.5)
 
 
 def test_scale():
