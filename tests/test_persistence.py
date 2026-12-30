@@ -1,5 +1,6 @@
 import asyncio
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -99,3 +100,36 @@ async def test_persistable() -> None:
     await forward(seconds=15)
     await asyncio.sleep(1.0)  # give some time for IO
     assert persistable._filepath.read_text() == '{"x": 100, "y": 3.14}'
+
+
+@pytest.mark.usefixtures('rosys_integration')
+async def test_backup_requests_are_not_lost(tmp_path: Path) -> None:
+    class Counter(persistence.Persistable):
+        def __init__(self) -> None:
+            super().__init__()
+            self.value: Any = 1
+
+        def backup_to_dict(self) -> dict[str, Any]:
+            data = {'value': self.value}
+            if self.value == 1:  # the value changes while the backup is being written
+                self.value = 2
+                self.request_backup()
+            return data
+
+        def restore_from_dict(self, data: dict[str, Any]) -> None:
+            self.value = data['value']
+
+    counter = Counter()
+    counter.persistent(key='counter', path=tmp_path, restore=False, disable_in_tests=False)
+    path = tmp_path / 'counter.json'
+
+    counter.sync_backup()
+    assert path.read_text() == '{"value": 1}'
+    await forward(until=lambda: path.read_text() == '{"value": 2}')
+
+    counter.value = object()
+    counter.request_backup()
+    with pytest.raises(TypeError, match='not JSON serializable'):
+        counter.sync_backup()
+    counter.value = 3
+    await forward(until=lambda: path.read_text() == '{"value": 3}')
