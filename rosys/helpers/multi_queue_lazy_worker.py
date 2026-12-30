@@ -84,31 +84,30 @@ class MultiQueueLazyWorker:
             data.state = SubmissionState.SCHEDULED
             client.waiting_request = None
 
-        while True:
+        try:
+            if data.state == SubmissionState.WAITING:
+                await data.can_progress.wait()
             if data.state == SubmissionState.CANCELED:
-                coro.close()
                 return None
-
+            client.last_run_at = core.time()
+            return await coro
+        finally:
+            coro.close()  # no-op if it has already finished
+            if client.waiting_request is data:
+                client.waiting_request = None  # interrupted while waiting, e.g. by a timeout or a stopped automation
             if data.state == SubmissionState.SCHEDULED:
-                client.last_run_at = core.time()
-                try:
-                    return await coro
-                finally:
-                    next_client = min(((k, v) for k, v in self.queues.items() if v.waiting_request is not None),
-                                      key=lambda kv: kv[1].last_run_at,
-                                      default=None, )
+                next_client = min(((k, v) for k, v in self.queues.items() if v.waiting_request is not None),
+                                  key=lambda kv: kv[1].last_run_at,
+                                  default=None, )
 
-                    if next_client is None:
-                        # Make running slot available
-                        self.running_slots_available += 1
-                    else:
-                        # Pass this running slot to next request
-                        next_client_id, _ = next_client
-                        next_request = self.queues[next_client_id].waiting_request
-                        assert next_request is not None
-                        next_request.state = SubmissionState.SCHEDULED
-                        self.queues[next_client_id].waiting_request = None
-                        next_request.can_progress.set()
-
-            await data.can_progress.wait()
-            data.can_progress.clear()
+                if next_client is None:
+                    # Make running slot available
+                    self.running_slots_available += 1
+                else:
+                    # Pass this running slot to next request
+                    next_client_id, _ = next_client
+                    next_request = self.queues[next_client_id].waiting_request
+                    assert next_request is not None
+                    next_request.state = SubmissionState.SCHEDULED
+                    self.queues[next_client_id].waiting_request = None
+                    next_request.can_progress.set()

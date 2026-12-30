@@ -1,5 +1,6 @@
 import asyncio
 
+import pytest
 from attr import dataclass
 
 import rosys
@@ -100,3 +101,34 @@ async def test_two_clients_two_slots() -> None:
         ConfigurationForTest('client1', 0.3, 'final1'),
     ]
     await run_displacement_test(2, configs, ['first0', None, 'final0', 'first1', None, 'final1'])
+
+
+@pytest.mark.parametrize('slot_already_passed', [False, True])
+async def test_cancelled_request_does_not_block_the_worker(slot_already_passed: bool) -> None:
+    async def access(identifier: str) -> str:
+        await can_finish.wait()
+        return identifier
+
+    async def run_first() -> str | None:
+        result = await worker.run('client0', access('first'))
+        if slot_already_passed:
+            cancelled.cancel()  # the waiting request has been given the slot but has not resumed yet
+        return result
+
+    can_finish = asyncio.Event()
+    worker = MultiQueueLazyWorker(running_slots=1)
+    first = asyncio.create_task(run_first())
+    await asyncio.sleep(0)
+    cancelled = asyncio.create_task(worker.run('client1', access('cancelled')))
+    await asyncio.sleep(0)
+
+    if not slot_already_passed:
+        cancelled.cancel()
+    can_finish.set()
+    assert await first == 'first'
+    with pytest.raises(asyncio.CancelledError):
+        await cancelled
+
+    for client in ['client0', 'client1']:
+        assert await asyncio.wait_for(worker.run(client, access('later')), timeout=1.0) == 'later'
+    assert worker.running_slots_available == 1
