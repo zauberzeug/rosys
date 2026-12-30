@@ -8,8 +8,8 @@ import pytest
 import rosys
 from rosys.automation import Automator
 from rosys.automation.automation import Automation
-from rosys.driving import Driver
-from rosys.geometry import Pose, Spline
+from rosys.driving import Driver, PathSegment
+from rosys.geometry import Pose, Spline, Velocity
 from rosys.hardware import Robot, Wheels
 from rosys.testing import assert_pose, forward
 
@@ -49,6 +49,25 @@ async def test_driving_a_curved_spline(driver: Driver, automator: Automator, rob
     await forward(until=lambda: automator.is_running)
     await forward(until=lambda: automator.is_stopped)
     assert_pose(dx, 2, deg=yaw_degrees, position_tolerance=0.035)
+
+
+async def test_driving_laps_stops_only_at_the_end_of_the_path(driver: Driver, automator: Automator, robot: Robot,
+                                                              wheels: Wheels):
+    corners = [Pose(x=0, y=0, yaw=0), Pose(x=1, y=0, yaw=0), Pose(x=1, y=2, yaw=np.pi), Pose(x=0, y=2, yaw=np.pi)]
+    lap = [PathSegment(spline=Spline.from_poses(start, end))
+           for start, end in zip(corners, corners[1:] + corners[:1], strict=True)]
+    stop_times: list[float] = []
+
+    def handle_command(velocity: Velocity) -> None:
+        if velocity.linear == 0 and velocity.angular == 0:
+            stop_times.append(velocity.time)
+    wheels.VELOCITY_COMMANDED.subscribe(handle_command)
+
+    automator.start(driver.drive_path(lap * 2))
+    await forward(until=lambda: automator.is_running)
+    await forward(until=lambda: automator.is_stopped)
+    assert len(stop_times) == 1  # NOTE: the last segment of the first lap is equal to the last segment of the path
+    assert_pose(0, 0)
 
 
 async def test_aborting_a_drive(driver: Driver, automator: Automator, robot: Robot):
