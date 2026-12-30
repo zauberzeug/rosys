@@ -534,6 +534,30 @@ def test_distort_points_fisheye(crop: bool):
     assert np.allclose(points, redistorted_points, atol=1e-6)
 
 
+@pytest.mark.parametrize('crop', [True, False])
+@pytest.mark.parametrize('focal_length, center, distortion', [
+    (664.0, (782.0, 582.0), [-0.125, 0.003, 0.0, 0.0]),
+    (685.0, (745.0, 554.0), [-0.145, 0.009, 0.0, 0.0]),
+    (350.0, (720.0, 540.0), [0.0, 0.0, 0.0, 0.0]),
+], ids=['left edge beyond 90 degrees', 'left edge near 90 degrees', 'centered beyond 90 degrees'])
+def test_undistorting_a_wide_fisheye_keeps_the_image_center_visible(
+        focal_length: float, center: tuple[float, float], distortion: list[float], crop: bool):
+    size = ImageSize(width=1440, height=1080)
+    calibration = Calibration(intrinsics=Intrinsics(
+        model=CameraModel.FISHEYE,
+        matrix=[[focal_length, 0.0, center[0]], [0.0, focal_length, center[1]], [0.0, 0.0, 1.0]],
+        distortion=distortion,
+        size=size,
+    ))
+    points = np.array([[520.0, 340.0], [920.0, 340.0], [920.0, 740.0], [520.0, 740.0], [720.0, 540.0]])
+
+    undistorted = calibration.undistort_points(points, crop=crop)
+
+    assert (undistorted > 0).all() and (undistorted < (size.width, size.height)).all()
+    assert np.ptp(undistorted, axis=0).min() > 100
+    assert np.allclose(calibration.distort_points(undistorted, crop=crop), points, atol=0.01)
+
+
 def test_undistort_points_omnidirectional():
     """Undistorts image points through an omnidirectional calibration with a rotated inner frame."""
     calibration = _distorted_calibration(CameraModel.OMNIDIRECTIONAL)

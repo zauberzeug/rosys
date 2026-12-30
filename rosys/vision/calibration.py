@@ -121,6 +121,9 @@ class Intrinsics:
 
 log = logging.getLogger('rosys.vision.calibration')
 
+MAX_UNDISTORTED_ANGLE = np.deg2rad(75)
+"""Largest angle to the optical axis that an undistorted fisheye image is laid out for (rad)."""
+
 
 @dataclass(slots=True, kw_only=True)
 class Calibration:
@@ -553,7 +556,14 @@ class Calibration:
         if self.intrinsics.model == CameraModel.PINHOLE:
             new_K, _ = cv2.getOptimalNewCameraMatrix(K, D, (w, h), 1, (w, h), centerPrincipalPoint=True)
         elif self.intrinsics.model == CameraModel.FISHEYE:
-            new_K = cv2.fisheye.estimateNewCameraMatrixForUndistortRectify(K, D, (w, h), np.eye(3),
+            # The estimated focal length collapses if an image edge lies near or beyond 90° off the optical axis.
+            # Zooming in beforehand keeps all edges within the maximum angle.
+            max_ray = np.array([[[np.tan(MAX_UNDISTORTED_ANGLE), 0.0]]])
+            max_radius = cv2.fisheye.distortPoints(max_ray, np.eye(3), D).max()
+            edge_radius = max(max(K[0, 2], w - K[0, 2]) / K[0, 0], max(K[1, 2], h - K[1, 2]) / K[1, 1])
+            zoom = max(1.0, edge_radius / max_radius)
+            zoomed_K = K @ np.diag([zoom, zoom, 1.0])
+            new_K = cv2.fisheye.estimateNewCameraMatrixForUndistortRectify(zoomed_K, D, (w, h), np.eye(3),
                                                                            balance=0.5 if crop else 1.0,
                                                                            new_size=(w, h),
                                                                            fov_scale=1)
