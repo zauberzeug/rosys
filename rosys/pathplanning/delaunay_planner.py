@@ -52,6 +52,7 @@ class DelaunayPlanner:
             return
         self.areas = areas
         self.obstacles = obstacles
+        self.obstacle_map = None  # NOTE: if creating the new map times out, the next call must not use the old one
         self._create_obstacle_map(additional_points, deadline)
         self._create_graph()
 
