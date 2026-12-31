@@ -70,6 +70,26 @@ async def test_test_spline(path_planner: PathPlanner) -> None:
     assert await path_planner.test_spline(spline) is True
 
 
+async def test_new_obstacle_is_respected_after_timeout(path_planner: PathPlanner) -> None:
+    await forward(1.0)
+
+    start = Pose(x=0, y=0)
+    goal = Pose(x=6, y=0)
+    path = await path_planner.search(start=start, goal=goal)
+    assert len(path) == 1, 'there should be a direct path without any obstacles'
+    direct_spline = path[0].spline
+
+    obstacle = create_obstacle(x=3, y=0)
+    path_planner.obstacles[obstacle.id] = obstacle
+    with pytest.raises(TimeoutError):
+        await path_planner.search(start=start, goal=goal, timeout=0.0)
+
+    path = await path_planner.search(start=start, goal=goal)
+    assert await path_planner.test_spline(direct_spline) is True
+    for segment in path:
+        assert segment.spline != direct_spline
+
+
 def test_grow_map(shape: Prism) -> None:
     planner = DelaunayPlanner(shape.outline)
     assert planner.obstacle_map is None
